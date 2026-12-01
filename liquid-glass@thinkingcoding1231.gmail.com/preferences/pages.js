@@ -51,7 +51,7 @@ const QUALITY = [
 
 // The switch that turns off everything that grows out of the dock's or the top bar's edge.
 const EDGE_GROWTH = 'grow-out-of-edges';
-const EDGE_GROWTH_HINT = 'Off turns off the glass flaring into the screen edge and everything that grows out of the dock or the top bar, including window previews on the dock. The settings for each stay as they are';
+const EDGE_GROWTH_HINT = 'Off turns off the glass flaring into the screen edge and everything that grows out of the dock or the top bar. Menus, previews, names, notifications and the volume popup then float with glass of their own. The settings for each stay as they are';
 
 // The settings by which things grow out of the top bar.
 const TOP_BAR_GROW_KEYS = ['top-bar-menus-grow', 'top-bar-notifications-grow', 'top-bar-osd-grow'];
@@ -756,8 +756,6 @@ function addOutline(group, controls, surface) {
   controls.watch([key], () => { branch.enabled = controls.settings.get_boolean(key); });
 }
 
-// Glass that grows out of the screen edge instead of floating, with the margin to that edge turned off meanwhile.
-// `shown` hides the rows while the surface has no glass, and is checked again when one of `shownKeys` changes.
 // Greys `rows` out while growing out of edges is switched off as a whole.
 function dimWithEdgeGrowth(controls, rows) {
   controls.watch([EDGE_GROWTH], () => {
@@ -766,6 +764,8 @@ function dimWithEdgeGrowth(controls, rows) {
   });
 }
 
+// Glass that grows out of the screen edge instead of floating, with the margin to that edge turned off meanwhile.
+// `shown` hides the rows while the surface has no glass, and is checked again when one of `shownKeys` changes.
 function addEdgeAttachment(group, controls, surface, marginRow, shownKeys = [], shown = () => true) {
   const key = `${surface}-attach-to-edge`;
   const toggle = controls.toggle(group, 'Grow out of the screen edge', key,
@@ -1059,8 +1059,7 @@ function buildAdvancedPreferences(pages, controls) {
   addDockBar(effects, controls);
   for (const [surface, title, key, hint] of SURFACE_OPTIONS)
     if (key && surface !== 'application') controls.toggle(effects, title, key, hint ?? '');
-  const previews = controls.toggle(effects, DOCK_PREVIEWS, 'dock-window-previews', DOCK_PREVIEWS_HINT);
-  dimWithEdgeGrowth(controls, [previews]);
+  controls.toggle(effects, DOCK_PREVIEWS, 'dock-window-previews', DOCK_PREVIEWS_HINT);
   const groups = [selectorGroup, effects, addPanelMenus(pages.effects, controls),
     ...addRendering(pages.rendering, controls)];
   let visible = false;
@@ -1145,8 +1144,7 @@ export function buildPreferences(window, settings) {
   controls.choice(surfaces, 'Top bar', TOP_BAR, TOP_BAR_HINT, false);
   addDockBar(surfaces, controls);
   controls.toggle(surfaces, 'Dock', 'enable-dock-glass');
-  const previews = controls.toggle(surfaces, DOCK_PREVIEWS, 'dock-window-previews', DOCK_PREVIEWS_HINT);
-  dimWithEdgeGrowth(controls, [previews]);
+  controls.toggle(surfaces, DOCK_PREVIEWS, 'dock-window-previews', DOCK_PREVIEWS_HINT);
   controls.choice(surfaces, 'Menus', booleanChoices(MENU_KEYS), 'Calendar, quick settings, other top bar menus and desktop');
   controls.choice(surfaces, 'Apply quick settings glass to', QUICK_SETTINGS_GLASS, QUICK_SETTINGS_GLASS_HINT, false);
   controls.choice(surfaces, 'Popups', booleanChoices(POPUP_KEYS), 'Notifications and volume / brightness indicators');

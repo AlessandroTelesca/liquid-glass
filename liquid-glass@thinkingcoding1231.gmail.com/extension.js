@@ -121,7 +121,7 @@ export default class LiquidGlassExtension extends Extension {
     this._dockSpacing = new DockSpacing(this._settings, this._logger);
     this._dockSpacing.setup();
 
-    this._dockLabels = new DockLabels(this._settings);
+    this._dockLabels = new DockLabels(path, this._settings, this._logger);
     this._dockLabels.setup();
 
     this._dockPreviews = new DockPreviews(this._settings, this._logger);

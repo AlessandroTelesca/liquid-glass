@@ -14,7 +14,7 @@ import { ContentLens } from './rendering/pipelines.js';
 import { StageContrastSampler, AdaptiveContrastConfig, sanitizeColorPreference } from './contrastSampler.js';
 import {
   UnpickableWidget, ensureGlassAllocated, resolveMonitorGeometry, getAllocatedSize, isActorValid,
-  placeScreenGlass, resolveGlassOrigin, applyGlassScale, GLASS_SHADOW_MAX_RADIUS
+  placeScreenGlass, resolveGlassOrigin, applyGlassScale, dashOf, GLASS_SHADOW_MAX_RADIUS
 } from './actors.js';
 
 import { MENU_NO_ANIMATION, accentColors } from './shellVersion.js';
@@ -109,7 +109,8 @@ export class UIManager {
   private _glassExpand: number;
   private _menuXoffset: number;
   private _menuYoffset: number;
-  // In place of _menuYoffset while the menu grows up out of a dock: it rests on the dock's glass.
+  // In place of _menuYoffset while the menu opens from a dock: resting on the dock's glass when it grows up out of it,
+  // none when it floats.
   private _dockYoffset: number | null = null;
   private _menuScale: number = 1.0;
   private _ownsAccentCss: boolean = true;
@@ -268,6 +269,7 @@ export class UIManager {
 
   // A menu hangs _menuYoffset into the top bar it opens from. Out of a dock at the bottom it grows up instead, and
   // its bottom rests on the dock's glass: the box pointer's bottom is at its source's top, its body above the arrow.
+  // Floating off a dock it stays where the shell opens it, clear of the dock.
   private _placeForDock(): void {
     const edge = this._barGrowth.edge();
     const source = this.menu?.sourceActor;
@@ -277,7 +279,7 @@ export class UIManager {
       this._dockYoffset = edge.y - (source.get_transformed_position()[1] - rise);
     } else {
       this.targetActor.remove_style_class_name(DOCK_MENU_CLASS);
-      this._dockYoffset = null;
+      this._dockYoffset = source && dashOf(source) ? 0 : null;
     }
     this.animActor.translation_y = this._dockYoffset ?? this._menuYoffset;
   }

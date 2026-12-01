@@ -2,9 +2,8 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import { isActorValid } from './actors.js';
-import { dashOf } from './dockLabels.js';
-import { EDGE_GROWTH_KEY, edgeGrowth } from './edgeGrowth.js';
+import { isActorValid, dashOf } from './actors.js';
+import { EDGE_GROWTH_KEY } from './edgeGrowth.js';
 const DASH_TO_DOCK = 'dash-to-dock@micxgx.gmail.com';
 const KEY = 'dock-window-previews';
 // How often the pointer is looked at while it is on a dock or a preview is up (ms).
@@ -30,7 +29,8 @@ function appIconOf(actor) {
 /**
  * Hovering an app on a Dash to Dock dock opens its window previews in place of its name. They are Dash to Dock's
  * own preview menu, opened without a grab or keyboard focus, so the pointer can move on along the dock and the
- * focused window keeps the keyboard. Being a popup menu of the dock, it gets glass as the dock's other menus do.
+ * focused window keeps the keyboard. Being a popup menu of the dock, it gets glass as the dock's other menus do: it grows
+ * out of the dock's glass while the dock's menus do, and floats above the dock with glass of its own otherwise.
  */
 export class DockPreviews {
     _settings;
@@ -61,16 +61,17 @@ export class DockPreviews {
 
     setup() {
         this._eventId = global.stage.connect('captured-event', (_stage, event) => this._onEvent(event));
-        for (const key of [KEY, EDGE_GROWTH_KEY]) {
-            this._settingsIds.push(this._settings.connect(`changed::${key}`, () => {
-                if (!this._enabled)
-                    this._close();
-            }));
-        }
+        this._settingsIds.push(this._settings.connect(`changed::${KEY}`, () => {
+            if (!this._enabled)
+                this._close();
+        }));
+        // Whether they grow out of the dock is decided as they open: those that are up open again in the other way.
+        this._settingsIds.push(this._settings.connect(`changed::${EDGE_GROWTH_KEY}`, () => this._close()));
+        this._settingsIds.push(this._settings.connect('changed::dock-menus-grow', () => this._close()));
     }
 
     get _enabled() {
-        return this._menuClass !== null && edgeGrowth(this._settings, KEY);
+        return this._menuClass !== null && this._settings.get_boolean(KEY);
     }
 
     // Dash to Dock's preview menu, from the very module it runs, which keeps its settings and dock position. Loaded
@@ -92,7 +93,7 @@ export class DockPreviews {
     }
 
     _onEvent(event) {
-        if (!edgeGrowth(this._settings, KEY))
+        if (!this._settings.get_boolean(KEY))
             return Clutter.EVENT_PROPAGATE;
         const type = event.type();
         const press = type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN;

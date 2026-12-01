@@ -10,7 +10,6 @@ import { isActorValid } from './actors.js';
 import { UIManager } from './uiManager.js';
 import { DOCK_BAR_CLASS } from './dockBar.js';
 import { Logger } from './logger.js';
-import { EDGE_GROWTH_KEY, edgeGrowth } from './edgeGrowth.js';
 
 // Settings prefix for every detected panel menu, separate from the calendar's
 // `menu-*` keys (see UIManager._keyPrefix).
@@ -30,9 +29,9 @@ function menusOf(name: string, button: any): [string, any][] {
   return [[name, button.menu]];
 }
 
-// The settings Dash to Dock's menus get glass by: the panel menus' switch, and the dock growing its menus (while
-// growth out of edges is on).
-const DOCK_MENU_KEYS = ['enable-extra-menu-glass', 'dock-menus-grow', EDGE_GROWTH_KEY];
+// The switch Dash to Dock's menus get glass by, as the other panel menus do. Whether they grow out of the dock's glass
+// or float with glass of their own is decided as each opens.
+const DOCK_MENU_KEY = 'enable-extra-menu-glass';
 
 // Whether `actor` sits in Dash to Dock's dash or, with `ours`, in the boxes the "top bar in the dock" mode adds to
 // it. A menu's source may be unset.
@@ -66,7 +65,7 @@ export class PanelMenuManager {
       watch(box, 'child-removed');
     }
     watch(Main.extensionManager, 'extension-state-changed');
-    for (const key of [...DOCK_MENU_KEYS, 'disabled-extra-menus', ...Object.values(LEGACY_KEYS)])
+    for (const key of [DOCK_MENU_KEY, 'disabled-extra-menus', ...Object.values(LEGACY_KEYS)])
       watch(this._settings, `changed::${key}`);
     this._scheduleScan();
   }
@@ -100,15 +99,14 @@ export class PanelMenuManager {
     const disabled = new Set(this._settings.get_strv('disabled-extra-menus'));
     const enabled = this._settings.get_boolean('enable-extra-menu-glass');
     const reserved = new Set([panel.statusArea.dateMenu?.menu, panel.statusArea.quickSettings?.menu]);
-    const dockMenus = edgeGrowth(this._settings, 'dock-menus-grow');
     const dockBar = this._settings.get_boolean('top-bar-in-dock');
 
     for (const [name, button] of Object.entries<any>(panel.statusArea)) {
       // On the bar, moved into the dock with the rest of the bar, or moved into Dash to Dock (as Dock Tray does with
-      // the tray icons) while its menus grow out of it.
+      // the tray icons).
       const actor = button?.container ?? button;
       // An extension may destroy its indicator without taking it out of statusArea.
-      if (!button || !isActorValid(actor) || !(panel.contains(actor) || (dockBar && inDock(actor, true)) || (dockMenus && inDock(actor)))) continue;
+      if (!button || !isActorValid(actor) || !(panel.contains(actor) || (dockBar && inDock(actor, true)) || inDock(actor))) continue;
       buttons.add(button);
       this._watchButton(button);
       for (const [menuName, menu] of menusOf(name, button)) {
@@ -201,8 +199,9 @@ function menuOf(actor: Clutter.Actor): PopupMenu.PopupMenu | null {
 }
 
 /**
- * Glass behind Dash to Dock's app icon menus (and its show-apps button's) while dock-menus-grow is on, which grow
- * out of the dock's glass. They follow the other panel menus' switch and settings.
+ * Glass behind Dash to Dock's app icon menus (and its show-apps button's) and its window previews. They grow out of the
+ * dock's glass while dock-menus-grow is on and float with glass of their own otherwise. They follow the other panel
+ * menus' switch and settings.
  */
 export class DockMenuManager {
   private _signals: { target: Clutter.Actor; id: number }[] = [];
@@ -217,12 +216,12 @@ export class DockMenuManager {
     // Dash to Dock builds a menu on its first popup, which adds itself to uiGroup and opens at once: it is attached
     // here, before it opens, rather than on a later scan.
     this._signals.push({ target: uiGroup, id: uiGroup.connect('child-added', (_group, actor) => this._attach(actor)) });
-    this._settingsIds = DOCK_MENU_KEYS.map(key => this._settings.connect(`changed::${key}`, () => this._rescan()));
+    this._settingsIds = [this._settings.connect(`changed::${DOCK_MENU_KEY}`, () => this._rescan())];
     this._rescan();
   }
 
   private _enabled(): boolean {
-    return DOCK_MENU_KEYS.every(key => this._settings.get_boolean(key));
+    return this._settings.get_boolean(DOCK_MENU_KEY);
   }
 
   private _rescan() {

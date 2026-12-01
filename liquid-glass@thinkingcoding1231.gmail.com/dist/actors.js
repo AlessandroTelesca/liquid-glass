@@ -25,6 +25,16 @@ export function isActorValid(actor) {
     return typeof actor.visible === 'boolean';
 }
 
+const DASH_NAME = 'dashtodockDashContainer';
+
+/** Dash to Dock's dash `actor` is in, or null. */
+export function dashOf(actor) {
+    for (let a = actor; a; a = a.get_parent())
+        if (a.get_name() === DASH_NAME)
+            return a;
+    return null;
+}
+
 /**
  * An actor's allocated size. get_size() falls back to the preferred size
  * while a relayout is pending, which the per-frame syncs run into all the

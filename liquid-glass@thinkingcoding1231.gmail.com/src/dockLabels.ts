@@ -2,22 +2,19 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import type Gio from 'gi://Gio';
 import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { isActorValid } from './actors.js';
-import { startSyncLoop, stopStageLoop } from './animation.js';
+import { isActorValid, ensureGlassAllocated, placeScreenGlass, dashOf, GLASS_SHADOW_MAX_RADIUS } from './actors.js';
+import { startSyncLoop, stopStageLoop, hexToColorArray } from './animation.js';
 import { BarGrowth } from './barGrowth.js';
+import { BackdropGlass } from './rendering/backdropGlass.js';
+import type { Logger } from './logger.js';
 
 const TRANSPARENT = 'liquid-glass-transparent';
-const DASH_NAME = 'dashtodockDashContainer';
 // How often a dock is looked over again for items it added, while the pointer is on it (ms).
 const RESCAN_MS = 1000;
-
-/** Dash to Dock's dash `actor` is in, or null. */
-export function dashOf(actor: Clutter.Actor | null): Clutter.Actor | null {
-  for (let a = actor; a; a = a.get_parent())
-    if (a.get_name() === DASH_NAME) return a;
-  return null;
-}
+// Room around the glass rect for the shader's edge effects.
+const SHADER_PADDING = 20;
 
 // A Dash to Dock item container, which owns a name label.
 interface DockItem extends St.Widget {
@@ -48,14 +45,74 @@ function actorRect(actor: Clutter.Actor | null): number[] | null {
   return [x, y, w, h];
 }
 
-/** The name label of one dock item, which grows out of the dock's glass in place of Dash to Dock's fade. */
+/** Glass of its own behind a name label that floats above the dock, in the other menus' look, fading with the label. */
+class LabelGlass {
+  private _glass: BackdropGlass;
+
+  constructor(path: string, private _settings: Gio.Settings, logger: Logger, private _label: St.Label) {
+    const glass = new BackdropGlass({
+      extensionPath: path, settings: _settings, logger, owner: 'dock-label', outline: 'panel-menu',
+    } as any);
+    this._glass = glass;
+    glass.reactive = false;
+    glass.setPadding(SHADER_PADDING);
+    glass.setIsDock(false);
+    glass.setShadowMaxRadius(GLASS_SHADOW_MAX_RADIUS);
+    glass.setTintColor(...hexToColorArray(_settings.get_string('panel-menu-tint-color')));
+    glass.setTintStrength(_settings.get_double('panel-menu-tint-strength'));
+    glass.setBlurRadius(_settings.get_int('panel-menu-blur-radius'));
+    glass.setBrightness(_settings.get_double('panel-menu-brightness'));
+    glass.setContrast(_settings.get_double('panel-menu-contrast'));
+    glass.setSaturation(_settings.get_double('panel-menu-saturation'));
+    Main.layoutManager.uiGroup.add_child(glass);
+  }
+
+  /** Puts the glass behind the label where it is now. */
+  follow(): void {
+    const glass = this._glass;
+    const label = this._label;
+    const uiGroup = Main.layoutManager.uiGroup;
+    // Right below the label, so the glass reads the stage before the label is drawn.
+    if (label.get_parent() === uiGroup && glass.get_next_sibling() !== label) uiGroup.set_child_below_sibling(glass, label);
+    const [x, y] = label.get_transformed_position();
+    const [w, h] = label.get_transformed_size();
+    const monitor = Main.layoutManager.findMonitorForActor(label);
+    if (!monitor || ![x, y].every(Number.isFinite) || !(w > 1) || !(h > 1)) {
+      if (glass.visible) glass.hide();
+      return;
+    }
+    ensureGlassAllocated(glass);
+    if (!glass.visible) glass.show();
+    glass.opacity = label.get_paint_opacity();
+    glass.setCornerRadius(Math.min(this._settings.get_double('panel-menu-corner-radius'), h / 2));
+    const p = SHADER_PADDING;
+    const rect = { x: x - p - monitor.x, y: y - p - monitor.y, w: w + p * 2, h: h + p * 2 };
+    placeScreenGlass(glass, monitor.x, monitor.y, monitor.width, monitor.height, rect);
+    glass.setResolution(monitor.width, monitor.height);
+    glass.setGlassGeometry(rect.x, rect.y, rect.w, rect.h);
+    // After the geometry setters, so the relays cover this frame's rect.
+    glass.syncSources();
+  }
+
+  destroy(): void {
+    this._glass.cleanup();
+    if (isActorValid(this._glass)) this._glass.destroy();
+  }
+}
+
+/**
+ * The name label of one dock item. It grows out of the dock's glass in place of Dash to Dock's fade; where nothing
+ * grows out of the dock, it floats above it on glass of its own.
+ */
 class LabelGrowth {
   private _label: St.Label;
   private _growth: BarGrowth;
   private _drawn = false;
+  private _glass: LabelGlass | null = null;
   showing = false;
 
-  constructor(settings: Gio.Settings, private _item: DockItem, private _shown: (label: LabelGrowth) => void) {
+  constructor(private _path: string, private _settings: Gio.Settings, private _logger: Logger,
+    private _item: DockItem, private _shown: (label: LabelGrowth) => void) {
     this._label = _item.label;
     this._growth = new BarGrowth({
       key: 'top-bar-menus-grow',
@@ -65,9 +122,9 @@ class LabelGrowth {
       source: () => this._source(),
       button: () => actorRect(this._source()),
       expand: () => 0,
-      radius: () => settings.get_double('panel-menu-corner-radius'),
-      intervalMs: () => settings.get_int('panel-menu-animation-interval-ms'),
-      speed: () => settings.get_double('panel-menu-morph-speed'),
+      radius: () => _settings.get_double('panel-menu-corner-radius'),
+      intervalMs: () => _settings.get_int('panel-menu-animation-interval-ms'),
+      speed: () => _settings.get_double('panel-menu-morph-speed'),
       // The growth fades the label in and out itself.
       hold: () => this._label.remove_transition('opacity'),
       closed: () => {
@@ -100,6 +157,7 @@ class LabelGrowth {
     // Dash to Dock has started its fade, which the growth takes over.
     this._setDrawn(animate ? this._growth.start(true) : this._growth.holdAtRest());
     this._shown(this);
+    this.sync();
   }
 
   private _hide(): void {
@@ -109,17 +167,52 @@ class LabelGrowth {
       if (this._growth.start(false)) return;
     }
     this._growth.release();
-    this._setDrawn(false);
+    // Floating, the glass stays while Dash to Dock fades the label out, and sync() takes it away after.
+    if (!this._glass) this._setDrawn(false);
     if (isActorValid(this._label)) Object.getPrototypeOf(this._item).hideLabel.call(this._item);
+    if (this._glass) this._shown(this);
   }
 
-  /** At rest, the glass follows the label and the dock, and lets the label go when the dock's glass goes. */
+  /** Whether the label has glass of its own, which sync() has to follow while the label fades out. */
+  get floating(): boolean {
+    return this._glass !== null;
+  }
+
+  /**
+   * At rest, the glass follows the label and the dock, and lets the label go when the dock's glass goes. The label
+   * then floats on glass of its own, as the other menus do (enable-extra-menu-glass).
+   */
   sync(): void {
-    if (!this.showing || !isActorValid(this._label) || !this._label.mapped) return;
-    this._setDrawn(this._growth.holdAtRest());
+    const label = this._label;
+    if (!isActorValid(label)) return;
+    // Not up yet: Dash to Dock has only begun to show it.
+    if (this.showing && !label.mapped) return;
+    const up = label.visible && label.mapped;
+    if (this.showing && up && this._growth.holdAtRest()) {
+      this._setGlass(false);
+      this._setDrawn(true);
+      return;
+    }
+    const own = up && this._settings.get_boolean('enable-extra-menu-glass');
+    this._setGlass(own);
+    this._setDrawn(own);
+    this._glass?.follow();
   }
 
-  // Whether the dock's glass is the label's background, rather than the theme's.
+  private _setGlass(on: boolean): void {
+    if (on && !this._glass) {
+      try {
+        this._glass = new LabelGlass(this._path, this._settings, this._logger, this._label);
+      } catch (e) {
+        this._logger.log(`[Liquid Glass] Could not give a dock app's name glass: ${e}`);
+      }
+    } else if (!on && this._glass) {
+      this._glass.destroy();
+      this._glass = null;
+    }
+  }
+
+  // Whether glass, the dock's or its own, is the label's background, rather than the theme's.
   private _setDrawn(drawn: boolean): void {
     if (drawn === this._drawn || !isActorValid(this._label)) return;
     this._drawn = drawn;
@@ -129,6 +222,7 @@ class LabelGrowth {
 
   cleanup(): void {
     this._growth.release();
+    this._setGlass(false);
     this._setDrawn(false);
     if (isActorValid(this._item)) {
       delete (this._item as Partial<DockItem>).showLabel;
@@ -140,7 +234,8 @@ class LabelGrowth {
 
 /**
  * Makes the name labels of the docks' apps grow out of the dock's glass, as the dock's menus do, while
- * dock-menus-grow is on. A dock's items are hooked as the pointer comes onto it: moving from one app to the next,
+ * dock-menus-grow is on (and growth out of edges as a whole). Otherwise they float above the dock on glass of their
+ * own. A dock's items are hooked as the pointer comes onto it: moving from one app to the next,
  * Dash to Dock shows the next name at once.
  */
 export class DockLabels {
@@ -151,7 +246,7 @@ export class DockLabels {
   private _frameSyncId = 0;
   private _frameSignalId = 0;
 
-  constructor(private _settings: Gio.Settings) {}
+  constructor(private _path: string, private _settings: Gio.Settings, private _logger: Logger) {}
 
   setup(): void {
     this._eventId = global.stage.connect('captured-event', (_stage, event: Clutter.Event) => {
@@ -172,7 +267,7 @@ export class DockLabels {
 
   private _hook(item: DockItem): void {
     if (this._items.has(item)) return;
-    const growth = new LabelGrowth(this._settings, item, shown => this._follow(shown));
+    const growth = new LabelGrowth(this._path, this._settings, this._logger, item, shown => this._follow(shown));
     const destroyId = item.connect('destroy', () => {
       this._items.delete(item);
       this._showing.delete(growth);
@@ -190,7 +285,7 @@ export class DockLabels {
       errorTag: 'DockLabels',
       step: () => {
         for (const label of this._showing) {
-          if (label.showing) label.sync();
+          if (label.showing || label.floating) label.sync();
           else this._showing.delete(label);
         }
       },

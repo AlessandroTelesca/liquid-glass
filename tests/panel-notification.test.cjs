@@ -35,6 +35,11 @@ function scheduler() {
     addBeforeRedraw: add, removeBeforeRedraw: id => pending.delete(id),
   flush() { for (const [id, fn] of [...pending]) { pending.delete(id); fn(); } }, pending };
 }
+class Actor {
+  constructor(name, parent = null) { this.name = name; this.parent = parent; this.mapped = true; this.visible = true; }
+  get_name() { return this.name; }
+  get_parent() { return this.parent; }
+}
 function panelFixture() {
   const clock = scheduler(); const settings = new Settings(); const instances = [];
   class Popup { actor = {}; box = {}; }
@@ -47,7 +52,7 @@ function panelFixture() {
     _leftBox: new Signals(), _centerBox: new Signals(), _rightBox: new Signals() };
   const Main = { panel, extensionManager: new Signals() };
   const C = loadClass('panelMenuManager.js', 'PanelMenuManager', {
-    Main, PopupMenu: { PopupMenu: Popup }, GLib: clock.GLib, UIManager: Manager,
+    Main, PopupMenu: { PopupMenu: Popup }, GLib: clock.GLib, UIManager: Manager, Clutter: { Actor }, St: { Widget: class {} },
     isActorValid: actor => !!actor && !actor.disposed });
   const manager = new C('', settings, { log() {} });
   const add = (name, menu = new Popup()) => {
@@ -117,6 +122,19 @@ test('menu replacement and removal clean up only affected managers', () => {
   button.attached = false; f.panel._rightBox.emit('child-removed', button); f.flush();
   assert.equal(f.instances[1].cleaned, 1); assert.equal(button.handlers.size, 0);
   assert.deepEqual(f.settings.get_strv('detected-extra-menus'), []);
+  f.manager.cleanup();
+});
+
+test('a button placed in the dock gets glass for its menu with growth out of edges off', () => {
+  const f = panelFixture();
+  f.settings.values['grow-out-of-edges'] = false;
+  f.settings.values['dock-menus-grow'] = false;
+  const button = f.add('tray');
+  button.attached = false;
+  button.container = new Actor('tray', new Actor('dashtodockDashContainer'));
+  f.flush();
+  assert.equal(f.instances.length, 1);
+  assert.deepEqual(f.settings.get_strv('detected-extra-menus'), ['tray']);
   f.manager.cleanup();
 });
 
