@@ -27,6 +27,7 @@ function fixture() {
     get_scale() { return [this.scale, this.scale]; },
     get_theme_node: () => ({ get_margin: side => [12, 12, 8, 8][side] }),
     get_transformed_position: () => [2040, 64],
+    has_allocation: () => false,
   };
   const outer = {
     mapped: true, opacity: 255, needsAllocation: false, scale: 1,
@@ -42,7 +43,7 @@ function fixture() {
   Object.assign(manager, {
     animActor: body, targetActor: outer, glass,
     // A menu floating below the bar, not grown out of it.
-    _barGrowth: { holdAtRest: () => false },
+    _barGrowth: { holdAtRest: () => false, edge: () => null },
     _enableAnimation: true, _glassExpand: 0, _cornerRadius: 30,
     _menuXoffset: 0, _menuYoffset: 0,
     _getMenuMonitorGeometry: () => monitor,

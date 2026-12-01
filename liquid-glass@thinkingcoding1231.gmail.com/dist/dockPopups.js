@@ -23,19 +23,47 @@ export function menuOffsetTo(popup, source, bottom) {
 }
 
 /**
- * The translation_y that ends `box`, the box of a menu, at the stage y `bottom`. Worked out from the layout, without
- * the translations open animations put on the box pointer, so it holds wherever the shell has put the box pointer
- * since: off a source that moved, or by another theme's gap.
+ * Where `box` is laid out along one axis, without the translations open animations and this extension put on it and
+ * on its ancestors: its [start, end] in stage px, and the stage px one of its own px takes.
  */
-export function boxOffsetTo(box, bottom) {
-    let y = box.get_allocation_box().y2;
+function layoutSpan(box, vertical) {
+    const own = box.get_allocation_box();
+    let span = vertical ? [own.y1, own.y2] : [own.x1, own.x2];
     let scale = 1;
     for (let actor = box.get_parent(); actor; actor = actor.get_parent()) {
         const alloc = actor.get_allocation_box();
-        const sy = actor.get_scale()[1];
-        const pivot = actor.pivot_point.y * (alloc.y2 - alloc.y1);
-        y = alloc.y1 + pivot + (y - pivot) * sy;
-        scale *= sy;
+        const s = actor.get_scale()[vertical ? 1 : 0];
+        const origin = vertical ? alloc.y1 : alloc.x1;
+        const pivot = vertical ? actor.pivot_point.y * (alloc.y2 - alloc.y1) : actor.pivot_point.x * (alloc.x2 - alloc.x1);
+        span = span.map(v => origin + pivot + (v - pivot) * s);
+        scale *= s;
     }
-    return (bottom - y) / scale;
+    return [span[0], span[1], scale];
+}
+
+/**
+ * The translation_y that ends `box`, the box of a menu, at the stage y `bottom`. Worked out from the layout, so it
+ * holds wherever the shell has put the box pointer since: off a source that moved, or by another theme's gap.
+ */
+export function boxOffsetTo(box, bottom) {
+    const [, end, scale] = layoutSpan(box, true);
+    return (bottom - end) / scale;
+}
+
+/** How far to move the span [start, end] to have it inside [low, high]; its start wins when it is wider. */
+export function shiftInto(start, end, low, high) {
+    if (start < low)
+        return low - start;
+    if (end > high)
+        return Math.max(high - end, low - start);
+    return 0;
+}
+
+/**
+ * The translation_x that keeps `box`, moved by `base`, inside the stage x range [left, right]. The shell keeps a
+ * menu's box on screen, but the glass behind it reaches past the box and would be cut at the monitor's edge.
+ */
+export function boxShiftInto(box, base, left, right) {
+    const [start, end, scale] = layoutSpan(box, false);
+    return base + shiftInto(start + base * scale, end + base * scale, left, right) / scale;
 }

@@ -8,7 +8,7 @@ const path = require('node:path');
 function load(bar) {
   const code = fs.readFileSync(path.join(__dirname, '../liquid-glass@thinkingcoding1231.gmail.com/dist/dockPopups.js'), 'utf8')
     .replace(/^import[\s\S]*?;\n/gm, '').replace(/^export /gm, '');
-  return new Function('growthBarCarrying', `${code}\nreturn { DOCK_POPUP_GAP, DOCK_MENU_CLASS, floatingEdge, menuOffsetTo, boxOffsetTo };`)(() => bar);
+  return new Function('growthBarCarrying', `${code}\nreturn { DOCK_POPUP_GAP, DOCK_MENU_CLASS, floatingEdge, menuOffsetTo, boxOffsetTo, shiftInto, boxShiftInto };`)(() => bar);
 }
 const dock = (growDirection, edge) => ({ growDirection, glassEdge: () => edge });
 const source = top => ({ get_transformed_position: () => [0, top] });
@@ -65,4 +65,30 @@ test('a scaled box pointer scales the move of the box in it', () => {
   const box = actor(pointer, 0, 500);
   const offset = m.boxOffsetTo(box, 700);
   assert.equal(400 + (500 + offset) * 0.5, 700);
+});
+
+test('a span inside the range stays, one past an edge is moved in, and a wider one keeps its start in', () => {
+  const m = load(null);
+  assert.equal(m.shiftInto(100, 500, 0, 1920), 0);
+  assert.equal(m.shiftInto(1150, 1926, 18, 1902), 1902 - 1926);
+  assert.equal(m.shiftInto(-10, 300, 18, 1902), 28);
+  assert.equal(m.shiftInto(0, 2000, 18, 1902), 18);
+});
+
+test('a menu box at the end of a dock is moved in from where it is laid out, with its glass, on a scaled box pointer', () => {
+  const m = load(null);
+  const span = (parent, x1, x2, { scale = 1, pivot = 0 } = {}) => ({
+    get_parent: () => parent, get_allocation_box: () => ({ x1, x2 }), get_scale: () => [scale, scale], pivot_point: { x: pivot },
+  });
+  const stage = span(null, 0, 1920);
+  // The shell put the box pointer 6 px off the right edge; the glass reaches 12 px past the box.
+  const box = span(span(stage, 1138, 1914), 0, 776);
+  const offset = m.boxShiftInto(box, 0, 18, 1902);
+  assert.equal(1138 + 776 + offset + 12, 1920 - 6);
+  // An x offset already set counts: the box is moved only as far as it is still out.
+  assert.equal(m.boxShiftInto(box, -4, 18, 1902), offset);
+  // Scaled to 0.99 around its middle, the box ends 3.88 px short of where it is laid out, and its move is scaled too.
+  const scaled = span(span(stage, 1138, 1914, { scale: 0.99, pivot: 0.5 }), 0, 776);
+  const shifted = m.boxShiftInto(scaled, 0, 18, 1902);
+  assert.ok(Math.abs(1138 + 388 + 388 * 0.99 + shifted * 0.99 - 1902) < 1e-9);
 });

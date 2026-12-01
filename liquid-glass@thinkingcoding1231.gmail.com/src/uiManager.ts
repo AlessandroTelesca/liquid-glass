@@ -20,7 +20,7 @@ import {
 import { MENU_NO_ANIMATION, accentColors } from './shellVersion.js';
 import { Logger } from './logger.js';
 import { BarGrowth, menuGrowthHost } from './barGrowth.js';
-import { DOCK_MENU_CLASS, boxOffsetTo, floatingEdge, menuOffsetTo } from './dockPopups.js';
+import { DOCK_MENU_CLASS, boxOffsetTo, boxShiftInto, floatingEdge, menuOffsetTo } from './dockPopups.js';
 
 // Room around the glass rect for the shader's edge effects.
 const SHADER_PADDING = 20;
@@ -110,6 +110,8 @@ export class UIManager {
   // In place of _menuYoffset while the menu opens from a dock: resting on the dock's glass when it grows up out of it,
   // the dock popups' gap off it when it floats.
   private _dockYoffset: number | null = null;
+  // _menuXoffset, or more where that would put the glass past the edge of the menu's monitor.
+  private _restXoffset = 0;
   private _menuScale: number = 1.0;
   private _ownsAccentCss: boolean = true;
   private _matchQuickSettingsHeight: boolean = false;
@@ -293,10 +295,25 @@ export class UIManager {
     if (Number.isFinite(offset)) this._dockYoffset = offset;
   }
 
-  private _keepOffDock(): void {
+  // The shell keeps a menu's box its arrow rise off the edges of the work area, but the glass reaches _glassExpand
+  // past the box: a menu at the end of a dock or a bar is moved in to keep the glass that far off them. A menu that
+  // grows out of a bar keeps the bar's place.
+  private _updateRestXoffset(): void {
+    this._restXoffset = this._menuXoffset;
+    const monitor = this._getMenuMonitorGeometry();
+    if (this._barGrowth.edge() || !monitor || !this.animActor.has_allocation()) return;
+    const area = Main.layoutManager.getWorkAreaForMonitor(monitor.index);
+    const margin = this.targetActor.get_theme_node().get_length('-arrow-rise') + this._glassExpand;
+    const offset = boxShiftInto(this.animActor, this._menuXoffset, area.x + margin, area.x + area.width - margin);
+    if (Number.isFinite(offset)) this._restXoffset = offset;
+  }
+
+  private _keepAtRest(): void {
     this._updateDockOffset();
+    this._updateRestXoffset();
     const offset = this._dockYoffset;
     if (offset !== null && Math.abs(offset - this.animActor.translation_y) >= 0.5) this.animActor.translation_y = offset;
+    if (Math.abs(this._restXoffset - this.animActor.translation_x) >= 0.5) this.animActor.translation_x = this._restXoffset;
   }
 
   setup() {
@@ -943,7 +960,7 @@ export class UIManager {
       return;
     }
     if (!this._syncBgVisibility()) return;
-    this._keepOffDock();
+    this._keepAtRest();
     const { w, h, scaleX, scaleY } = this._measureMenu();
     const [animAbsX, animAbsY] = this._resolveMenuOrigin(w);
 
@@ -1499,20 +1516,22 @@ export class UIManager {
   }
 
   // Where the menu's items are at rest: their stage rect without the morph's own scale and shift, the scale (`k`) the
-  // menu puts on them and their translation_y there, which is the dock's offset over a dock. The morph ends where the
-  // menu then stays, so it does not jump off the dock once the morph is over.
-  private _menuRest(): { x: number, y: number, w: number, h: number, k: number, restY: number } | null {
+  // menu puts on them and their translation there, which is the dock's offset over a dock and keeps the glass on its
+  // monitor. The morph ends where the menu then stays, so it does not jump once the morph is over.
+  private _menuRest(): { x: number, y: number, w: number, h: number, k: number, restX: number, restY: number } | null {
     if (!this.targetActor.mapped) return null;
     const a = this.animActor;
     const [w, h] = getAllocatedSize(a);
     const [tx, ty] = a.get_transformed_position();
     const k = this.targetActor.get_scale()[0] || 1;
     this._updateDockOffset();
+    this._updateRestXoffset();
+    const restX = this._restXoffset;
     const restY = this._dockYoffset ?? 0;
-    const x = tx - a.translation_x * k;
+    const x = tx + (restX - a.translation_x) * k;
     const y = ty + (restY - a.translation_y) * k;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !(w > 1) || !(h > 1)) return null;
-    return { x, y, w: w * k, h: h * k, k, restY };
+    return { x, y, w: w * k, h: h * k, k, restX, restY };
   }
 
   // The resting menu's glass body, [x, y, w, h] in stage coordinates.
@@ -1673,7 +1692,7 @@ export class UIManager {
     const y = by + (bh - (rest.h + e * 2) * s) / 2 + e * s;
     const k = rest.k;
     a.set_scale(s, s);
-    a.set_translation((x - rest.x) / k, (y - rest.y) / k + rest.restY, 0);
+    a.set_translation((x - rest.x) / k + rest.restX, (y - rest.y) / k + rest.restY, 0);
     const clip = [(bx - x) / (s * k), (by - y) / (s * k), bw / (s * k), bh / (s * k)];
     a.set_clip(clip[0], clip[1], clip[2], clip[3]);
     this._morph.lens.shape(clip, s * k, f.bodyRadius, f.lens);
@@ -1698,7 +1717,7 @@ export class UIManager {
     if (!this._actorDestroyed && this.animActor) {
       this.animActor.remove_effect_by_name(CONTENT_LENS);
       this.animActor.remove_clip();
-      this.animActor.set_translation(0, this._dockYoffset ?? 0, 0);
+      this.animActor.set_translation(this._restXoffset, this._dockYoffset ?? 0, 0);
       this.animActor.set_scale(1.0, 1.0);
       this.animActor.set_pivot_point(0.5, 0.0);
       this.animActor.opacity = 255;
