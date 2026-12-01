@@ -236,20 +236,25 @@ export class UIManager {
         this.animActor.translation_y = offset ?? this._menuYoffset;
     }
 
-    // The offset of a menu floating above a dock is worked out before the shell places it. Once laid out, the box is
-    // put the gap off the dock from where it is, as the shell moves the box pointer along with its source.
-    _keepOffDock() {
+    // The offset of a menu floating above a dock is worked out before the shell places it. Once the box is laid out it
+    // is worked out again from where the layout has it, as the shell moves the box pointer along with its source.
+    _updateDockOffset() {
         const source = this.menu?.sourceActor;
         if (this._dockYoffset === null || !source || this._barGrowth.edge())
             return;
         const floating = floatingEdge(source);
-        if (floating === null)
+        if (floating === null || !this.animActor.has_allocation())
             return;
         const offset = boxOffsetTo(this.animActor, floating - this._glassExpand);
-        if (!Number.isFinite(offset) || Math.abs(offset - this.animActor.translation_y) < 0.5)
-            return;
-        this._dockYoffset = offset;
-        this.animActor.translation_y = offset;
+        if (Number.isFinite(offset))
+            this._dockYoffset = offset;
+    }
+
+    _keepOffDock() {
+        this._updateDockOffset();
+        const offset = this._dockYoffset;
+        if (offset !== null && Math.abs(offset - this.animActor.translation_y) >= 0.5)
+            this.animActor.translation_y = offset;
     }
 
     setup() {
@@ -1355,14 +1360,17 @@ export class UIManager {
     // The button the menu belongs to, as the glass it grows out of: the capsule
     // the theme highlights it with, [x, y, w, h] in stage coordinates, or null
     // when it is not on screen. Panel buttons draw it inside a transparent
-    // border, and the clock on its label rather than on the whole button.
+    // border, the clock on its label rather than on the whole button, and an
+    // app icon on its icon, without the running dot below it.
     _buttonRect() {
         const opener = this._openedFrom;
         const source = opener && isActorValid(opener) && opener.mapped ? opener : this.menu?.sourceActor;
         if (!source || !isActorValid(source) || !source.mapped)
             return null;
-        const label = source._clockDisplay;
-        const actor = label instanceof St.Widget && label.mapped ? label : source;
+        const { _clockDisplay: label, icon } = source;
+        const highlight = label instanceof St.Widget ? label
+            : icon instanceof St.Widget && icon.has_style_class_name('overview-icon') ? icon : null;
+        const actor = highlight?.mapped ? highlight : source;
         const [x, y] = actor.get_transformed_position();
         const [w, h] = actor.get_transformed_size();
         if (!Number.isFinite(x) || !Number.isFinite(y))
@@ -1383,8 +1391,9 @@ export class UIManager {
         return [x + left, y + top, w - left - right, h - top - bottom];
     }
 
-    // Where the menu's items are at rest: their stage rect without the
-    // morph's own scale and shift, and the scale (`k`) the menu puts on them.
+    // Where the menu's items are at rest: their stage rect without the morph's own scale and shift, the scale (`k`) the
+    // menu puts on them and their translation_y there, which is the dock's offset over a dock. The morph ends where the
+    // menu then stays, so it does not jump off the dock once the morph is over.
     _menuRest() {
         if (!this.targetActor.mapped)
             return null;
@@ -1392,11 +1401,13 @@ export class UIManager {
         const [w, h] = getAllocatedSize(a);
         const [tx, ty] = a.get_transformed_position();
         const k = this.targetActor.get_scale()[0] || 1;
+        this._updateDockOffset();
+        const restY = this._dockYoffset ?? 0;
         const x = tx - a.translation_x * k;
-        const y = ty - a.translation_y * k;
+        const y = ty + (restY - a.translation_y) * k;
         if (!Number.isFinite(x) || !Number.isFinite(y) || !(w > 1) || !(h > 1))
             return null;
-        return { x, y, w: w * k, h: h * k, k };
+        return { x, y, w: w * k, h: h * k, k, restY };
     }
 
     // The resting menu's glass body, [x, y, w, h] in stage coordinates.
@@ -1565,7 +1576,7 @@ export class UIManager {
         const y = by + (bh - (rest.h + e * 2) * s) / 2 + e * s;
         const k = rest.k;
         a.set_scale(s, s);
-        a.set_translation((x - rest.x) / k, (y - rest.y) / k, 0);
+        a.set_translation((x - rest.x) / k, (y - rest.y) / k + rest.restY, 0);
         const clip = [(bx - x) / (s * k), (by - y) / (s * k), bw / (s * k), bh / (s * k)];
         a.set_clip(clip[0], clip[1], clip[2], clip[3]);
         this._morph.lens.shape(clip, s * k, f.bodyRadius, f.lens);
@@ -1593,7 +1604,7 @@ export class UIManager {
         if (!this._actorDestroyed && this.animActor) {
             this.animActor.remove_effect_by_name(CONTENT_LENS);
             this.animActor.remove_clip();
-            this.animActor.set_translation(0, 0, 0);
+            this.animActor.set_translation(0, this._dockYoffset ?? 0, 0);
             this.animActor.set_scale(1.0, 1.0);
             this.animActor.set_pivot_point(0.5, 0.0);
             this.animActor.opacity = 255;
