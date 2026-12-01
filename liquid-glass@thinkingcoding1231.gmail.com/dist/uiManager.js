@@ -1380,16 +1380,19 @@ export class UIManager {
     // The button the menu belongs to, as the glass it grows out of: the capsule
     // the theme highlights it with, [x, y, w, h] in stage coordinates, or null
     // when it is not on screen. Panel buttons draw it inside a transparent
-    // border, the clock on its label rather than on the whole button, and an
-    // app icon on its icon, without the running dot below it.
+    // border, the clock on its label rather than on the whole button, an app
+    // icon on its icon, without the running dot below it, and a tray icon in a
+    // dock on the round box around its icon, as Dock Tray styles it.
     _buttonRect() {
         const opener = this._openedFrom;
         const source = opener && isActorValid(opener) && opener.mapped ? opener : this.menu?.sourceActor;
         if (!source || !isActorValid(source) || !source.mapped)
             return null;
-        const { _clockDisplay: label, icon } = source;
+        const { _clockDisplay: label, icon, _box: box } = source;
         const highlight = label instanceof St.Widget ? label
-            : icon instanceof St.Widget && icon.has_style_class_name('overview-icon') ? icon : null;
+            : icon instanceof St.Widget && icon.has_style_class_name('overview-icon') ? icon
+                : box instanceof St.Widget && box.has_style_class_name('panel-status-indicators-box') &&
+                    box.get_theme_node().get_border_radius(St.Corner.TOPLEFT) > 0 ? box : null;
         const actor = highlight?.mapped ? highlight : source;
         const [x, y] = actor.get_transformed_position();
         const [w, h] = actor.get_transformed_size();
