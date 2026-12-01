@@ -153,6 +153,7 @@ Chosen with **Apply quick settings glass to** under **Effects → Show glass on*
 
 Each of these is off by default, and is set in the top bar or dock surface of the advanced **Appearance** page.
 
+- **Grow out of edges** — one switch (on by default; Effects page, Show glass on, or Individual effects in the Advanced view) that turns off everything below at once, including the dock's app names, its menus and window previews, notifications and the volume popup, and the glass behind the hidden-panel clock. The individual settings keep their values and are greyed out while it is off.
 - **Grow out of the screen edge** (top bar and dock) — the glass reaches the screen edge and curves outwards into it instead of floating, with the rim, bevel and shadow following the curve. **Edge flare radius** sets the size of that curve. The dock's glass draws back into the edge as the dock hides, and its icons sit closer to the edge. The top bar's top margin and the dock's bottom margin are not used while this is on.
 - **Menus grow out of the bar** — the bar's glass grows down into the calendar, Quick Settings (Whole menu) and the other top bar menus on springs, so bar and menu are one piece of glass. The bar widens for a menu wider than it. The menus then take the top bar's glass settings.
 - **Menus grow out of the dock** — the same for Dash to Dock's app menus, its apps' names and window previews, and for top bar buttons placed in the dock, such as the tray icons of Dock Tray, on a dock at the top or bottom of the screen. Side docks keep floating menus.

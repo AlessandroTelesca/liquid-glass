@@ -7,6 +7,7 @@ import { BackdropGlass } from './rendering/backdropGlass.js';
 import { isActorValid, ensureGlassAllocated, getTransformedRect, resolveMonitorGeometry, setClipIfChanged } from './actors.js';
 import { addFrameTicker, removeFrameTicker, addBeforeRedraw, removeBeforeRedraw, startSyncLoop, stopStageLoop, resolveCrossFade, adaptiveColorTweener, hexToColorArray, hexToRgb } from './animation.js';
 import { StageContrastSampler, AdaptiveContrastConfig, sanitizeColorPreference } from './contrastSampler.js';
+import { edgeGrowth } from './edgeGrowth.js';
 import { BANNER_TRANSPARENT_CLASS } from './shellVersion.js';
 import { BarGrowth } from './barGrowth.js';
 import { attachRectToEdge } from './dockManager.js';
@@ -434,7 +435,7 @@ export class NotificationManager {
         // The only part of the rect the paint-time hook cannot derive on its own.
         this._liveMonitorOrigin = [monitorX, monitorY];
         // While the top bar is hidden, the banner's glass grows out of the screen's top edge instead of the bar.
-        const edgeAttached = this._settings.get_boolean('top-bar-notifications-grow') && this._topBarHidden(monitorY);
+        const edgeAttached = edgeGrowth(this._settings, 'top-bar-notifications-grow') && this._topBarHidden(monitorY);
         if (edgeAttached !== this._edgeAttached) {
             this._edgeAttached = edgeAttached;
             this._lastBgW = undefined;

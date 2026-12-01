@@ -7,6 +7,7 @@ import * as DateMenu from 'resource:///org/gnome/shell/ui/dateMenu.js';
 import { isActorValid } from './actors.js';
 import { UIManager } from './uiManager.js';
 import { DOCK_BAR_CLASS } from './dockBar.js';
+import { EDGE_GROWTH_KEY, edgeGrowth } from './edgeGrowth.js';
 // Settings prefix for every detected panel menu, separate from the calendar's
 // `menu-*` keys (see UIManager._keyPrefix).
 const PANEL_MENU_PREFIX = 'panel-menu';
@@ -24,8 +25,9 @@ function menusOf(name, button) {
     return [[name, button.menu]];
 }
 
-// The settings Dash to Dock's menus get glass by: the panel menus' switch, and the dock growing its menus.
-const DOCK_MENU_KEYS = ['enable-extra-menu-glass', 'dock-menus-grow'];
+// The settings Dash to Dock's menus get glass by: the panel menus' switch, and the dock growing its menus (while
+// growth out of edges is on).
+const DOCK_MENU_KEYS = ['enable-extra-menu-glass', 'dock-menus-grow', EDGE_GROWTH_KEY];
 
 // Whether `actor` sits in Dash to Dock's dash or, with `ours`, in the boxes the "top bar in the dock" mode adds to
 // it. A menu's source may be unset.
@@ -103,7 +105,7 @@ export class PanelMenuManager {
         const disabled = new Set(this._settings.get_strv('disabled-extra-menus'));
         const enabled = this._settings.get_boolean('enable-extra-menu-glass');
         const reserved = new Set([panel.statusArea.dateMenu?.menu, panel.statusArea.quickSettings?.menu]);
-        const dockMenus = this._settings.get_boolean('dock-menus-grow');
+        const dockMenus = edgeGrowth(this._settings, 'dock-menus-grow');
         const dockBar = this._settings.get_boolean('top-bar-in-dock');
         for (const [name, button] of Object.entries(panel.statusArea)) {
             // On the bar, moved into the dock with the rest of the bar, or moved into Dash to Dock (as Dock Tray does with

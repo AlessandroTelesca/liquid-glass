@@ -7,6 +7,7 @@ import { isActorValid, ensureGlassAllocated, setClipIfChanged, getAllocatedSize,
 import { StageContrastSampler, AdaptiveContrastConfig, sanitizeColorPreference } from './contrastSampler.js';
 import Gio from 'gi://Gio';
 import { reportFrameLoopError, Logger } from './logger.js';
+import { edgeGrowth } from './edgeGrowth.js';
 import {
   isFrameSyncFrozen, SAME_FRAME_WINDOW_US, startStageLoop, stopStageLoop, resolveCrossFade,
   adaptiveColorTweener, hexToColorArray, hexToRgb, rgbToHex
@@ -435,7 +436,7 @@ export class OsdManager {
     const glass = state.glass;
     if (!glass || !state.targetBox) return;
 
-    const bar = this._settings.get_boolean('top-bar-osd-grow') ? barOnMonitor(state.osdWindow._monitorIndex) : null;
+    const bar = edgeGrowth(this._settings, 'top-bar-osd-grow') ? barOnMonitor(state.osdWindow._monitorIndex) : null;
     this._placeOsd(state, bar);
     if (bar && this._syncGrowth(state)) {
       glass.hide();

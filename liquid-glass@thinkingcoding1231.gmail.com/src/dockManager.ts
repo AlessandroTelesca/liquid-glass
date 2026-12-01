@@ -16,6 +16,7 @@ import type { IconStyler } from './iconStyle/iconStyler.js';
 import { MAX_GLASS_GROWTHS } from './rendering/glassRenderer.js';
 import { addGrowthBar, removeGrowthBar, bodyCorner, layoutGrowths, moveGrowth, type GrowthBar } from './growthBars.js';
 import { dockSpacingSet } from './dockSpacing.js';
+import { EDGE_GROWTH_KEY, edgeGrowth } from './edgeGrowth.js';
 
 // Room around the glass rect for the shader's edge effects.
 export const SHADER_PADDING = 20;
@@ -50,7 +51,7 @@ export function followDockMaterial(settings: Gio.Settings, glass: () => Backdrop
     if (current) apply(current, settings);
   }));
   // The attachment is applied with the geometry on the next frame, which a redraw brings.
-  for (const key of ['dock-attach-to-edge', 'dock-edge-radius'])
+  for (const key of ['dock-attach-to-edge', 'dock-edge-radius', EDGE_GROWTH_KEY])
     ids.push(settings.connect(`changed::${key}`, () => glass()?.queue_redraw()));
   return ids;
 }
@@ -196,24 +197,30 @@ export class DashManager implements GrowthBar {
       if (this._glassRect) this._placeGlassRect(this._glassRect);
       this.glass?.queue_redraw();
     });
-    connectSetting('dock-menus-grow', () => {
+    const menusGrowChanged = () => {
       this._readEdgeSettings();
       this._growths.clear();
       if (this._glassRect) this._placeGlassRect(this._glassRect);
       this.glass?.queue_redraw();
-    });
-    connectSetting('dock-attach-to-edge', () => {
+    };
+    const attachChanged = () => {
       this._readEdgeSettings();
       remargin();
+    };
+    connectSetting('dock-menus-grow', menusGrowChanged);
+    connectSetting('dock-attach-to-edge', attachChanged);
+    connectSetting(EDGE_GROWTH_KEY, () => {
+      menusGrowChanged();
+      attachChanged();
     });
 
     this._settingsSignals.push(...followDockMaterial(this._settings, () => this.glass));
   }
 
   private _readEdgeSettings(): void {
-    this._attached = this._settings.get_boolean('dock-attach-to-edge');
+    this._attached = edgeGrowth(this._settings, 'dock-attach-to-edge');
     this._edgeRadius = this._settings.get_double('dock-edge-radius');
-    this._menusGrow = this._settings.get_boolean('dock-menus-grow');
+    this._menusGrow = edgeGrowth(this._settings, 'dock-menus-grow');
     this._growthRadius = this._settings.get_double('dock-growth-radius');
   }
 
@@ -972,7 +979,7 @@ export class DhruvaDock {
     if (!monitor) return;
     const pad = SHADER_PADDING + this._settings.get_int('dock-glass-expand');
     const side = dockSide(dockEdges({ absX: x, absY: y, baseW: w, baseH: h }, monitor));
-    const [rx, ry, rw, rh] = attachDockGlass(glass, this._settings.get_boolean('dock-attach-to-edge'),
+    const [rx, ry, rw, rh] = attachDockGlass(glass, edgeGrowth(this._settings, 'dock-attach-to-edge'),
       this._settings.get_double('dock-edge-radius'), [x - pad - monitor.x, y - pad - monitor.y, w + pad * 2, h + pad * 2], side, monitor.width, monitor.height).rect;
     const rect = { x: rx, y: ry, w: rw, h: rh };
     if (sync) {

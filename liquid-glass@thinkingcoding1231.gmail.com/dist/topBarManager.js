@@ -9,6 +9,7 @@ import { ensureGlassAllocated, isActorValid } from './actors.js';
 import { startSyncLoop, stopStageLoop, hexToColorArray } from './animation.js';
 import { sanitizeColorPreference, AdaptiveTextColor } from './contrastSampler.js';
 import { addGrowthBar, removeGrowthBar, bodyCorner, layoutGrowths, moveGrowth } from './growthBars.js';
+import { EDGE_GROWTH_KEY, edgeGrowth } from './edgeGrowth.js';
 // Extra space for shader edge effects.
 const SHADER_PADDING = 20;
 // Space for the pill shadow.
@@ -109,16 +110,17 @@ export class TopBarManager {
             watch(`top-bar-margin-${side}`, () => this._applyLayout());
             watch(`top-bar-padding-${side}`, () => this._applyLayout());
         }
-        watch('top-bar-attach-to-edge', () => {
-            this._applyAttach();
-            this._applyLayout();
-        });
+        for (const key of ['top-bar-attach-to-edge', EDGE_GROWTH_KEY])
+            watch(key, () => {
+                this._applyAttach();
+                this._applyLayout();
+            });
         watch('top-bar-edge-radius', () => {
             this._applyAttach();
             this._applyGrowths();
         });
         watch('top-bar-growth-radius', () => this._applyGrowths());
-        for (const key of GROW_KEYS)
+        for (const key of [...GROW_KEYS, EDGE_GROWTH_KEY])
             watch(key, () => {
                 // The glass reaches down the monitor only while something grows out of it.
                 this._readGrows();
@@ -132,7 +134,7 @@ export class TopBarManager {
     }
 
     _readGrows() {
-        this._grows = GROW_KEYS.some(key => this._settings.get_boolean(key));
+        this._grows = GROW_KEYS.some(key => edgeGrowth(this._settings, key));
     }
 
     _key(suffix) {
@@ -272,7 +274,7 @@ export class TopBarManager {
     }
 
     _applyAttach() {
-        const attached = this._settings.get_boolean(this._key('attach-to-edge'));
+        const attached = edgeGrowth(this._settings, this._key('attach-to-edge'));
         this._glass?.setAttachedEdge(attached ? 'top' : 'none', this._settings.get_double(this._key('edge-radius')));
     }
 
@@ -455,7 +457,7 @@ export class TopBarManager {
             const sections = this._sections();
             const margin = this._margin = this._insets('margin');
             // Grown out of the screen's top, the glass starts at it.
-            if (this._settings.get_boolean(this._key('attach-to-edge')))
+            if (edgeGrowth(this._settings, this._key('attach-to-edge')))
                 margin.top = 0;
             const padding = this._padding = this._insets('padding');
             const top = margin.top + padding.top;
@@ -646,7 +648,7 @@ export class TopBarManager {
             return;
         let below = this._panelBox;
         const tray = Main.messageTray;
-        if (this._owner === 'top-bar' && this._settings.get_boolean(this._key('notifications-grow')) &&
+        if (this._owner === 'top-bar' && edgeGrowth(this._settings, this._key('notifications-grow')) &&
             tray.get_parent() === uiGroup && uiGroup.get_children().indexOf(tray) < uiGroup.get_children().indexOf(below))
             below = tray;
         uiGroup.set_child_below_sibling(glass, below);
@@ -665,7 +667,7 @@ export class TopBarManager {
 
     /** Whether what opens from `source`, a button on this bar, grows out of it by the setting `key`. */
     growsFrom(source, key) {
-        return !!this._glass?.visible && this._bodies.length > 0 && this._settings.get_boolean(key) &&
+        return !!this._glass?.visible && this._bodies.length > 0 && edgeGrowth(this._settings, key) &&
             isActorValid(source) && source.mapped && this._panel.contains(source);
     }
 

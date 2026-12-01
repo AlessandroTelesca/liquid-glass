@@ -27,7 +27,7 @@ function fixture(reference, monitor, attachment = { attached: false, radius: 0 }
   const glass = new Proxy(glassActor, { get: (t, key) => key in t ? t[key]
     : (...args) => writes.push(['glass', key, ...args]) });
   Object.assign(manager, { targetActor: target, glass,
-    _settings: { get_boolean: key => key === 'dock-attach-to-edge' && attachment.attached,
+    _settings: { get_boolean: key => key === 'grow-out-of-edges' || (key === 'dock-attach-to-edge' && attachment.attached),
       get_double: () => attachment.radius, get_int: () => 0 },
     _marginValue: 0, _glassExpand: 0, _logger: { log: text => writes.push(['log', text]) },
     _findReferenceActor: () => manager.reference ? ref : null });

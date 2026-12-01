@@ -7,7 +7,9 @@ const path = require('node:path');
 function loadClass(file, name, bindings) {
   const code = fs.readFileSync(path.join(__dirname, '../liquid-glass@thinkingcoding1231.gmail.com/dist', file), 'utf8')
     .replace(/^import[\s\S]*?;\n/gm, '').replace(/export class /g, 'class ');
-  return new Function(...Object.keys(bindings), `${code}\nreturn ${name};`)(...Object.values(bindings));
+  const all = { EDGE_GROWTH_KEY: 'grow-out-of-edges',
+    edgeGrowth: (settings, key) => settings.get_boolean('grow-out-of-edges') && settings.get_boolean(key), ...bindings };
+  return new Function(...Object.keys(all), `${code}\nreturn ${name};`)(...Object.values(all));
 }
 class Signals {
   handlers = new Map();
@@ -17,7 +19,7 @@ class Signals {
   emit(name, ...args) { for (const h of [...this.handlers.values()]) if (h.name === name) h.fn(this, ...args); }
 }
 class Settings extends Signals {
-  values = { 'enable-extra-menu-glass': true, 'enable-keyboard-menu-glass': true,
+  values = { 'grow-out-of-edges': true, 'enable-extra-menu-glass': true, 'enable-keyboard-menu-glass': true,
     'enable-vitals-menu-glass': true, 'disabled-extra-menus': [], 'detected-extra-menus': [] };
   get_boolean(k) { return this.values[k] ?? false; }
   get_strv(k) { return [...this.values[k]]; }

@@ -8,6 +8,7 @@ import { isFrameSyncFrozen, SAME_FRAME_WINDOW_US, startStageLoop, stopStageLoop,
 import { MAX_GLASS_GROWTHS } from './rendering/glassRenderer.js';
 import { addGrowthBar, removeGrowthBar, bodyCorner, layoutGrowths, moveGrowth } from './growthBars.js';
 import { dockSpacingSet } from './dockSpacing.js';
+import { EDGE_GROWTH_KEY, edgeGrowth } from './edgeGrowth.js';
 // Room around the glass rect for the shader's edge effects.
 export const SHADER_PADDING = 20;
 // How far past the glass (and the menus grown out of it) the dock glass draws, for its shadow.
@@ -42,7 +43,7 @@ export function followDockMaterial(settings, glass) {
             apply(current, settings);
     }));
     // The attachment is applied with the geometry on the next frame, which a redraw brings.
-    for (const key of ['dock-attach-to-edge', 'dock-edge-radius'])
+    for (const key of ['dock-attach-to-edge', 'dock-edge-radius', EDGE_GROWTH_KEY])
         ids.push(settings.connect(`changed::${key}`, () => glass()?.queue_redraw()));
     return ids;
 }
@@ -167,24 +168,30 @@ export class DashManager {
                 this._placeGlassRect(this._glassRect);
             this.glass?.queue_redraw();
         });
-        connectSetting('dock-menus-grow', () => {
+        const menusGrowChanged = () => {
             this._readEdgeSettings();
             this._growths.clear();
             if (this._glassRect)
                 this._placeGlassRect(this._glassRect);
             this.glass?.queue_redraw();
-        });
-        connectSetting('dock-attach-to-edge', () => {
+        };
+        const attachChanged = () => {
             this._readEdgeSettings();
             remargin();
+        };
+        connectSetting('dock-menus-grow', menusGrowChanged);
+        connectSetting('dock-attach-to-edge', attachChanged);
+        connectSetting(EDGE_GROWTH_KEY, () => {
+            menusGrowChanged();
+            attachChanged();
         });
         this._settingsSignals.push(...followDockMaterial(this._settings, () => this.glass));
     }
 
     _readEdgeSettings() {
-        this._attached = this._settings.get_boolean('dock-attach-to-edge');
+        this._attached = edgeGrowth(this._settings, 'dock-attach-to-edge');
         this._edgeRadius = this._settings.get_double('dock-edge-radius');
-        this._menusGrow = this._settings.get_boolean('dock-menus-grow');
+        this._menusGrow = edgeGrowth(this._settings, 'dock-menus-grow');
         this._growthRadius = this._settings.get_double('dock-growth-radius');
     }
 
@@ -969,7 +976,7 @@ export class DhruvaDock {
             return;
         const pad = SHADER_PADDING + this._settings.get_int('dock-glass-expand');
         const side = dockSide(dockEdges({ absX: x, absY: y, baseW: w, baseH: h }, monitor));
-        const [rx, ry, rw, rh] = attachDockGlass(glass, this._settings.get_boolean('dock-attach-to-edge'), this._settings.get_double('dock-edge-radius'), [x - pad - monitor.x, y - pad - monitor.y, w + pad * 2, h + pad * 2], side, monitor.width, monitor.height).rect;
+        const [rx, ry, rw, rh] = attachDockGlass(glass, edgeGrowth(this._settings, 'dock-attach-to-edge'), this._settings.get_double('dock-edge-radius'), [x - pad - monitor.x, y - pad - monitor.y, w + pad * 2, h + pad * 2], side, monitor.width, monitor.height).rect;
         const rect = { x: rx, y: ry, w: rw, h: rh };
         if (sync) {
             glass.show();

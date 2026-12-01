@@ -4,6 +4,7 @@ import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { isActorValid } from './actors.js';
 import { dashOf } from './dockLabels.js';
+import { EDGE_GROWTH_KEY, edgeGrowth } from './edgeGrowth.js';
 const DASH_TO_DOCK = 'dash-to-dock@micxgx.gmail.com';
 const KEY = 'dock-window-previews';
 // How often the pointer is looked at while it is on a dock or a preview is up (ms).
@@ -51,7 +52,7 @@ export class DockPreviews {
     _loading = false;
     _pollId = 0;
     _eventId = 0;
-    _settingsId = 0;
+    _settingsIds = [];
 
     constructor(_settings, _logger) {
         this._settings = _settings;
@@ -60,14 +61,16 @@ export class DockPreviews {
 
     setup() {
         this._eventId = global.stage.connect('captured-event', (_stage, event) => this._onEvent(event));
-        this._settingsId = this._settings.connect(`changed::${KEY}`, () => {
-            if (!this._enabled)
-                this._close();
-        });
+        for (const key of [KEY, EDGE_GROWTH_KEY]) {
+            this._settingsIds.push(this._settings.connect(`changed::${key}`, () => {
+                if (!this._enabled)
+                    this._close();
+            }));
+        }
     }
 
     get _enabled() {
-        return this._menuClass !== null && this._settings.get_boolean(KEY);
+        return this._menuClass !== null && edgeGrowth(this._settings, KEY);
     }
 
     // Dash to Dock's preview menu, from the very module it runs, which keeps its settings and dock position. Loaded
@@ -89,7 +92,7 @@ export class DockPreviews {
     }
 
     _onEvent(event) {
-        if (!this._settings.get_boolean(KEY))
+        if (!edgeGrowth(this._settings, KEY))
             return Clutter.EVENT_PROPAGATE;
         const type = event.type();
         const press = type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN;
@@ -259,7 +262,9 @@ export class DockPreviews {
         this._pollId = 0;
         global.stage.disconnect(this._eventId);
         this._eventId = 0;
-        this._settings.disconnect(this._settingsId);
+        for (const id of this._settingsIds)
+            this._settings.disconnect(id);
+        this._settingsIds = [];
         this._close();
         this._announceClosed();
         for (const menu of [...this._menus.values()])

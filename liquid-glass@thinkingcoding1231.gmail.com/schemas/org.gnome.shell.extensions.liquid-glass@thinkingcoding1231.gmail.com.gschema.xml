@@ -8,6 +8,12 @@
       <description>Choose between shared controls and individual surface settings.</description>
     </key>
 
+    <key name="grow-out-of-edges" type="b">
+      <default>true</default>
+      <summary>Grow out of edges</summary>
+      <description>Off turns off everything that grows out of the screen edge, the dock's glass or the top bar's: the glass flaring into the screen edge, the dock's app names and menus, window previews on the dock, the top bar's menus, notifications and volume popups, and the glass behind the hidden-panel clock. The individual settings keep their values.</description>
+    </key>
+
     <key name="enable-dock-glass" type="b">
       <default>true</default>
       <summary>Enable glass effect for Dock</summary>

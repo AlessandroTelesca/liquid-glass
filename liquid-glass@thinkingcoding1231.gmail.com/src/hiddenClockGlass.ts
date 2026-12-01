@@ -7,6 +7,7 @@ import { BackdropGlass } from './rendering/backdropGlass.js';
 import { ensureGlassAllocated, isActorValid, placeScreenGlass, GLASS_SHADOW_MAX_RADIUS } from './actors.js';
 import { startSyncLoop, stopStageLoop, hexToColorArray } from './animation.js';
 import type { Logger } from './logger.js';
+import { EDGE_GROWTH_KEY, edgeGrowth } from './edgeGrowth.js';
 
 // The clock Hide Top Bar: Multi Monitors (hidetopbar-multimonitor@alessandrot) shows on a monitor while that
 // monitor's panel is hidden: the uiGroup child of CLOCK_NAME, holding the tab the clock sits on, and inside the tab
@@ -28,7 +29,7 @@ const EDGE_KEYS = {
   dock: { attach: 'dock-attach-to-edge', flare: 'dock-edge-radius', corner: 'dock-corner-radius' },
 };
 const EDGE_WATCHED = [
-  'top-bar-style', 'top-bar-in-dock', 'enable-dock-glass', 'top-bar-margin-top',
+  'top-bar-style', 'top-bar-in-dock', 'enable-dock-glass', 'top-bar-margin-top', EDGE_GROWTH_KEY,
   ...Object.values(EDGE_KEYS).flatMap(keys => Object.values(keys)),
 ];
 
@@ -36,7 +37,7 @@ function edgeSettings(settings: Gio.Settings) {
   const topBarHasGlass = settings.get_string('top-bar-style') !== 'off' && !settings.get_boolean('top-bar-in-dock');
   const keys = !topBarHasGlass && settings.get_boolean('enable-dock-glass') ? EDGE_KEYS.dock : EDGE_KEYS.topBar;
   return {
-    attached: settings.get_boolean(keys.attach),
+    attached: edgeGrowth(settings, keys.attach),
     flare: settings.get_double(keys.flare),
     margin: settings.get_int('top-bar-margin-top'),
     corner: settings.get_double(keys.corner),
