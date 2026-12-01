@@ -11,6 +11,8 @@ const TRANSPARENT = 'liquid-glass-transparent';
 const RESCAN_MS = 1000;
 // Room around the glass rect for the shader's edge effects.
 const SHADER_PADDING = 20;
+// How far (px) a label's allocation may be from where it was put before it counts as not laid out yet.
+const LAYOUT_TOLERANCE = 1.5;
 
 function dockItems(dash) {
     const items = [];
@@ -70,10 +72,14 @@ class LabelGlass {
         // Right below the label, so the glass reads the stage before the label is drawn.
         if (label.get_parent() === uiGroup && glass.get_next_sibling() !== label)
             uiGroup.set_child_below_sibling(glass, label);
+        // The label as it is laid out: until then its allocation is where it was and the size getters answer its preferred
+        // size, margins and all, which would leave the glass a pill that is not the label's.
+        const box = label.get_allocation_box();
         const [x, y] = label.get_transformed_position();
-        const [w, h] = label.get_transformed_size();
+        const [w, h] = [box.get_width(), box.get_height()];
+        const placed = Math.abs(box.x1 - label.x) <= LAYOUT_TOLERANCE && Math.abs(box.y1 - label.y) <= LAYOUT_TOLERANCE;
         const monitor = Main.layoutManager.findMonitorForActor(label);
-        if (!monitor || ![x, y].every(Number.isFinite) || !(w > 1) || !(h > 1)) {
+        if (!monitor || !placed || ![x, y].every(Number.isFinite) || !(w > 1) || !(h > 1)) {
             if (glass.visible)
                 glass.hide();
             return;

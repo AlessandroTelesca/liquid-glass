@@ -50,7 +50,7 @@ function labelFixture(growing) {
     constructor(params) { this.params = params; glasses.push(this); }
     setPadding() {} setIsDock() {} setShadowMaxRadius() {} setTintColor() {} setTintStrength() {} setBlurRadius() {}
     setBrightness() {} setContrast() {} setSaturation() {} setCornerRadius() {} setResolution() {}
-    setGlassGeometry() {} syncSources() {} cleanup() {}
+    setGlassGeometry(...rect) { this.geometry = rect; } syncSources() {} cleanup() {}
     show() { this.visible = true; } hide() { this.visible = false; } destroy() { this.destroyed = true; }
     get_next_sibling() { return null; }
   }
@@ -68,7 +68,13 @@ function labelFixture(growing) {
   }
   const item = dash.add(new Item());
   item.label.get_transformed_position = () => [100, 900];
-  item.label.get_transformed_size = () => [80, 24];
+  // Where the label was put, and the box it is laid out in: Dash to Dock moves it before the next layout pass.
+  item.label.x = 100; item.label.y = 900;
+  item.label.alloc = { x1: 100, y1: 900, w: 80, h: 24 };
+  item.label.get_allocation_box = () => ({
+    x1: item.label.alloc.x1, y1: item.label.alloc.y1,
+    get_width: () => item.label.alloc.w, get_height: () => item.label.alloc.h,
+  });
   item.label.get_paint_opacity = () => 255;
   uiGroup.add(item.label);
   const C = loadClass('dockLabels.js', 'DockLabels', {
@@ -224,4 +230,17 @@ test('a dock app menu gets glass of its own with growth out of edges off, by the
   f.open();
   assert.equal(f.instances.length, 1);
   f.manager.cleanup();
+});
+
+test('a name label has no glass until it is laid out where it was put', () => {
+  const f = labelFixture({ value: false });
+  const label = f.item.label;
+  // Still where it last was, and 10 px of margin taller than it will be.
+  label.alloc = { x1: 100, y1: 930, w: 80, h: 34 };
+  f.item.showLabel();
+  assert.equal(f.glasses[0].visible, false);
+  label.alloc = { x1: 100, y1: 900, w: 80, h: 24 };
+  f.frame();
+  assert.equal(f.glasses[0].visible, true);
+  assert.deepEqual(f.glasses[0].geometry?.slice(2), [80 + 40, 24 + 40]);
 });
