@@ -21,3 +21,21 @@ export function menuOffsetTo(popup, source, bottom) {
     const rise = popup.get_theme_node().get_length('-arrow-rise');
     return bottom - (source.get_transformed_position()[1] - rise);
 }
+
+/**
+ * The translation_y that ends `box`, the box of a menu, at the stage y `bottom`. Worked out from the layout, without
+ * the translations open animations put on the box pointer, so it holds wherever the shell has put the box pointer
+ * since: off a source that moved, or by another theme's gap.
+ */
+export function boxOffsetTo(box, bottom) {
+    let y = box.get_allocation_box().y2;
+    let scale = 1;
+    for (let actor = box.get_parent(); actor; actor = actor.get_parent()) {
+        const alloc = actor.get_allocation_box();
+        const sy = actor.get_scale()[1];
+        const pivot = actor.pivot_point.y * (alloc.y2 - alloc.y1);
+        y = alloc.y1 + pivot + (y - pivot) * sy;
+        scale *= sy;
+    }
+    return (bottom - y) / scale;
+}

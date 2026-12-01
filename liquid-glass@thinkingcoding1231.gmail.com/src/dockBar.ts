@@ -11,6 +11,7 @@ import { ExtensionState } from 'resource:///org/gnome/shell/misc/extensionUtils.
 import { isActorValid } from './actors.js';
 import { startSyncLoop, stopStageLoop } from './animation.js';
 import { GeneratedStylesheet } from './generatedStylesheet.js';
+import { edgeGrowth } from './edgeGrowth.js';
 import { isTopBar } from './topBarManager.js';
 import { setTopBarsHeld } from './topBarHold.js';
 import type { Logger } from './logger.js';
@@ -37,6 +38,9 @@ const INDICATOR_PILL = 28;
 const ROOM = 10;
 const INDICATOR_ROOM = 8;
 const MIN_BORDER = 3;
+// A status icon and the margin the theme puts on each side of it (px).
+const ICON = 16;
+const ICON_MARGIN = 4;
 // How strongly the highlight under the pointer, and of a pressed or open button, shows.
 const HOVER_ALPHA = 0.17;
 const ACTIVE_ALPHA = 0.28;
@@ -106,19 +110,19 @@ export function splitDockBar<T extends { role: string }>(order: string[], entrie
  * The rules that depend on the dock's thickness and the theme's text color `rgb` ("r, g, b"). The buttons span the
  * dock, so the pointer has them from the screen edge on, as it has the apps; transparent borders `border` px wide
  * (`small` for the recording indicators) cut their highlight down to a pill in the middle, as the theme does in the
- * top bar. The borders are as wide on all four sides: St takes each side's border off the corner radius, so uneven
- * ones would make the pill's ends elliptical.
+ * top bar, with `room` px beside the content. The borders are as wide on all four sides: St takes each side's border
+ * off the corner radius, so uneven ones would make the pill's ends elliptical.
  */
-export function dockBarCss(border: number, small: number, rgb: string): string {
+export function dockBarCss(border: number, small: number, rgb: string, room = ROOM): string {
   // A panel button asks for its content's width and this padding, and leaves the borders out: they come off the
   // padding. So the padding is the borders' width and the room wanted beside the content.
-  const inset = (width: number, room: number) => `  border: ${width}px solid transparent;\n` +
-    `  -natural-hpadding: ${width + room}px;\n  -minimum-hpadding: ${width + Math.round(room / 2)}px;\n`;
+  const inset = (width: number, beside: number) => `  border: ${width}px solid transparent;\n` +
+    `  -natural-hpadding: ${width + beside}px;\n  -minimum-hpadding: ${width + Math.round(beside / 2)}px;\n`;
   const shade = (alpha: number) => `box-shadow: inset 0 0 0 100px rgba(${rgb}, ${alpha});`;
   const button = `.${DOCK_BAR_CLASS} .panel-button`;
   // The clock's highlight is on its label, which counts its borders itself.
   const clock = `${button}.clock-display`;
-  return `${button} {\n  color: rgb(${rgb});\n${inset(border, ROOM)}}\n` +
+  return `${button} {\n  color: rgb(${rgb});\n${inset(border, room)}}\n` +
     `${button}:focus, ${button}:hover {\n  ${shade(HOVER_ALPHA)}\n}\n` +
     `${button}:active, ${button}:checked {\n  ${shade(ACTIVE_ALPHA)}\n}\n` +
     `${button}#panelActivities .workspace-dot {\n  background-color: rgb(${rgb});\n}\n` +
@@ -127,6 +131,32 @@ export function dockBarCss(border: number, small: number, rgb: string): string {
     `${clock}:focus .clock, ${clock}:hover .clock {\n  ${shade(HOVER_ALPHA)}\n}\n` +
     `${clock}:active .clock, ${clock}:checked .clock {\n  ${shade(ACTIVE_ALPHA)}\n}\n` +
     `${button}.screen-recording-indicator, ${button}.screen-sharing-indicator {\n${inset(small, INDICATOR_ROOM)}}\n`;
+}
+
+/** Where a dock's buttons have their highlight, as dockBarCss() and the translation of the boxes holding them take it. */
+export interface DockBarFit {
+  border: number;
+  small: number;
+  room: number;
+  // How far down the boxes holding them move (logical px).
+  shift: number;
+}
+
+/**
+ * The fit of the buttons in a dock that floats, its glass centered on the apps: their highlights cover what an
+ * app's covers, from `highlight[0]` to `highlight[1]`, in a box from `box[0]` to `box[1]` (logical px down the
+ * dock), so they sit as far from the glass's top as from its bottom, as the apps do. A status icon then has as much
+ * room beside it, past its margins, as above and below it.
+ */
+export function floatingDockBarFit(box: [number, number], highlight: [number, number]): DockBarFit {
+  const pill = highlight[1] - highlight[0];
+  const border = Math.max(0, Math.round((box[1] - box[0] - pill) / 2));
+  return {
+    border,
+    small: border + Math.max(0, Math.round((pill - INDICATOR_PILL) / 2)),
+    room: Math.max(0, Math.round((pill - ICON) / 2) - ICON_MARGIN),
+    shift: Math.round((highlight[0] + highlight[1] - box[0] - box[1]) / 2),
+  };
 }
 
 // A Clutter.Clone scales its source by its own size over the source's allocation. While the host dock is hidden the
@@ -152,6 +182,26 @@ function findDash(actor: Clutter.Actor): St.Widget | null {
     if (found) return found;
   }
   return null;
+}
+
+// The first visible actor inside `actor` that `match` accepts.
+function findActor(actor: Clutter.Actor, match: (actor: Clutter.Actor) => boolean): Clutter.Actor | null {
+  for (const child of actor.get_children()) {
+    if (!child.visible) continue;
+    if (match(child)) return child;
+    const found = findActor(child, match);
+    if (found) return found;
+  }
+  return null;
+}
+
+// The top and bottom of `actor` inside `ancestor` as they are laid out, without what animations move them by.
+function layoutSpan(actor: Clutter.Actor, ancestor: Clutter.Actor): [number, number] {
+  const { y1, y2 } = actor.get_allocation_box();
+  let offset = 0;
+  for (let parent = actor.get_parent(); parent && parent !== ancestor; parent = parent.get_parent())
+    offset += parent.get_allocation_box().y1;
+  return [y1 + offset, y2 + offset];
 }
 
 /**
@@ -189,8 +239,11 @@ export class DockBarManager {
   private _style: GeneratedStylesheet;
   // The theme's text color in the top bar, "r, g, b", read again after a theme change.
   private _textRgb: string | null = null;
-  // The border widths and color the stylesheet was last written for.
+  // The border widths, room and color the stylesheet was last written for.
   private _styleKey = '';
+  // The app highlight the buttons' highlights are fitted to.
+  private _highlight: Clutter.Actor | null = null;
+  private _floatingFit: DockBarFit | null = null;
 
   constructor(private _settings: Gio.Settings, private _logger: Logger) {
     this._style = new GeneratedStylesheet('liquid-glass-dock-bar.css', _logger);
@@ -708,21 +761,46 @@ export class DockBarManager {
     }
   }
 
-  // The apps set the dock's thickness, whatever the buttons need.
+  // The apps set the dock's thickness, whatever the buttons need. On a dock that floats, the buttons' highlights are
+  // as high as an app's and level with it; on one attached to the screen edge they fill the dock but for a border.
   private _fitHighlight(host: Slot): void {
     const apps = host.container.get_children().find(child => child.get_name() === 'dashtodockDashScrollview');
     const thickness = apps ? apps.get_preferred_height(-1)[1] : 0;
-    if (!(thickness > 0)) return;
-    const logical = thickness / St.ThemeContext.get_for_stage(global.stage).scale_factor;
+    if (!apps || !(thickness > 0)) return;
+    const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+    const logical = thickness / scale;
     const border = (pill: number) => Math.max(MIN_BORDER, Math.round((logical - pill) / 2));
+    let fit: DockBarFit = { border: border(PILL), small: border(INDICATOR_PILL), room: ROOM, shift: 0 };
+    if (!edgeGrowth(this._settings, 'dock-attach-to-edge')) {
+      // While the dock is hidden nothing in it is laid out, and the fit found last stays.
+      const highlight = this._appHighlight(apps);
+      if (highlight && host.left.has_allocation()) {
+        const { y1, y2 } = host.left.get_allocation_box();
+        const [top, bottom] = layoutSpan(highlight, host.container);
+        this._floatingFit = floatingDockBarFit([y1 / scale, y2 / scale], [top / scale, bottom / scale]);
+      }
+      fit = this._floatingFit ?? fit;
+    }
+    for (const slot of this._slots) {
+      for (const end of [slot.left, slot.right])
+        if (end.translation_y !== fit.shift * scale) end.translation_y = fit.shift * scale;
+    }
     if (!this._textRgb) {
       const color = (Main.panel as unknown as St.Widget).get_theme_node().get_foreground_color();
       this._textRgb = `${color.red}, ${color.green}, ${color.blue}`;
     }
-    const key = `${border(PILL)},${border(INDICATOR_PILL)},${this._textRgb}`;
+    const key = `${fit.border},${fit.small},${fit.room},${this._textRgb}`;
     if (key === this._styleKey) return;
     this._styleKey = key;
-    this._style.set(dockBarCss(border(PILL), border(INDICATOR_PILL), this._textRgb));
+    this._style.set(dockBarCss(fit.border, fit.small, this._textRgb, fit.room));
+  }
+
+  // The highlight of the first app in the dock, which the dock's glass is centered on, once it is laid out.
+  private _appHighlight(apps: Clutter.Actor): Clutter.Actor | null {
+    const kept = this._highlight;
+    if (!kept || !isActorValid(kept) || !kept.visible || !apps.contains(kept))
+      this._highlight = findActor(apps, actor => actor instanceof St.Widget && actor.has_style_class_name('overview-icon'));
+    return this._highlight?.has_allocation() ? this._highlight : null;
   }
 
   cleanup(): void {

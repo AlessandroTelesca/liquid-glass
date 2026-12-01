@@ -11,7 +11,7 @@ import { StageContrastSampler, AdaptiveContrastConfig, sanitizeColorPreference }
 import { UnpickableWidget, ensureGlassAllocated, resolveMonitorGeometry, getAllocatedSize, isActorValid, placeScreenGlass, resolveGlassOrigin, applyGlassScale, dashOf, GLASS_SHADOW_MAX_RADIUS } from './actors.js';
 import { MENU_NO_ANIMATION, accentColors } from './shellVersion.js';
 import { BarGrowth, menuGrowthHost } from './barGrowth.js';
-import { DOCK_MENU_CLASS, floatingEdge, menuOffsetTo } from './dockPopups.js';
+import { DOCK_MENU_CLASS, boxOffsetTo, floatingEdge, menuOffsetTo } from './dockPopups.js';
 // Room around the glass rect for the shader's edge effects.
 const SHADER_PADDING = 20;
 const SAMPLE_PER_ELEMENT = false;
@@ -73,7 +73,7 @@ export class UIManager {
     _menuXoffset;
     _menuYoffset;
     // In place of _menuYoffset while the menu opens from a dock: resting on the dock's glass when it grows up out of it,
-    // none when it floats.
+    // the dock popups' gap off it when it floats.
     _dockYoffset = null;
     _menuScale = 1.0;
     _ownsAccentCss = true;
@@ -234,6 +234,22 @@ export class UIManager {
         }
         this._dockYoffset = offset;
         this.animActor.translation_y = offset ?? this._menuYoffset;
+    }
+
+    // The offset of a menu floating above a dock is worked out before the shell places it. Once laid out, the box is
+    // put the gap off the dock from where it is, as the shell moves the box pointer along with its source.
+    _keepOffDock() {
+        const source = this.menu?.sourceActor;
+        if (this._dockYoffset === null || !source || this._barGrowth.edge())
+            return;
+        const floating = floatingEdge(source);
+        if (floating === null)
+            return;
+        const offset = boxOffsetTo(this.animActor, floating - this._glassExpand);
+        if (!Number.isFinite(offset) || Math.abs(offset - this.animActor.translation_y) < 0.5)
+            return;
+        this._dockYoffset = offset;
+        this.animActor.translation_y = offset;
     }
 
     setup() {
@@ -830,6 +846,7 @@ export class UIManager {
         }
         if (!this._syncBgVisibility())
             return;
+        this._keepOffDock();
         const { w, h, scaleX, scaleY } = this._measureMenu();
         const [animAbsX, animAbsY] = this._resolveMenuOrigin(w);
         let bgW = w + (this._glassExpand * 2) + (SHADER_PADDING * 2);

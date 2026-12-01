@@ -4,7 +4,7 @@ const path = require('node:path');
 const { loadModule } = require('./helpers/load-module.cjs');
 
 const dist = path.join(__dirname, '../liquid-glass@thinkingcoding1231.gmail.com/dist');
-const { dockBarOrder, splitDockBar, dockBarCss, DOCK_BAR_CLASS } = loadModule(path.join(dist, 'dockBar.js'), {
+const { dockBarOrder, splitDockBar, dockBarCss, floatingDockBarFit, DOCK_BAR_CLASS } = loadModule(path.join(dist, 'dockBar.js'), {
   Main: {}, St: {}, ExtensionState: { ACTIVE: 1 }, AdaptiveTextColor: class { },
 });
 
@@ -42,4 +42,24 @@ test('the generated rules give a button its borders inside its padding and the t
   assert.match(rule(`.${DOCK_BAR_CLASS} .panel-button.clock-display`), /border: 0px solid transparent;/);
   assert.match(rule(`.${DOCK_BAR_CLASS} .panel-button.clock-display .clock`), /border: 10px solid transparent;/);
   assert.match(css, /screen-sharing-indicator \{\n  border: 18px solid transparent;/);
+});
+
+test('the room beside a button\'s content can be given', () => {
+  const css = dockBarCss(12, 15, '255, 255, 255', 5);
+  assert.match(css, /\.panel-button \{\n  color: rgb\(255, 255, 255\);\n  border: 12px solid transparent;\n  -natural-hpadding: 17px;\n  -minimum-hpadding: 15px;/);
+});
+
+test('on a floating dock the buttons\' highlights are as high as an app\'s and level with it', () => {
+  // A box 58 px high, an app's highlight 34 px high from 10 px down: the dock's glass is centered on the apps.
+  const fit = floatingDockBarFit([0, 58], [10, 44]);
+  assert.deepEqual(fit, { border: 12, small: 15, room: 5, shift: -2 });
+  const top = fit.shift + fit.border, bottom = 58 + fit.shift - fit.border;
+  assert.deepEqual([top, bottom], [10, 44]);
+  // A status icon (16 px, 4 px margins) has as much room beside it as above and below it.
+  assert.equal(fit.room + 4, (bottom - top - 16) / 2);
+});
+
+test('a box lower than an app\'s highlight leaves the buttons no border, and a low highlight no room', () => {
+  assert.deepEqual(floatingDockBarFit([5, 37], [3, 37]), { border: 0, small: 3, room: 5, shift: -1 });
+  assert.equal(floatingDockBarFit([0, 30], [5, 25]).room, 0);
 });

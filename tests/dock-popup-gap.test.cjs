@@ -8,7 +8,7 @@ const path = require('node:path');
 function load(bar) {
   const code = fs.readFileSync(path.join(__dirname, '../liquid-glass@thinkingcoding1231.gmail.com/dist/dockPopups.js'), 'utf8')
     .replace(/^import[\s\S]*?;\n/gm, '').replace(/^export /gm, '');
-  return new Function('growthBarCarrying', `${code}\nreturn { DOCK_POPUP_GAP, DOCK_MENU_CLASS, floatingEdge, menuOffsetTo };`)(() => bar);
+  return new Function('growthBarCarrying', `${code}\nreturn { DOCK_POPUP_GAP, DOCK_MENU_CLASS, floatingEdge, menuOffsetTo, boxOffsetTo };`)(() => bar);
 }
 const dock = (growDirection, edge) => ({ growDirection, glassEdge: () => edge });
 const source = top => ({ get_transformed_position: () => [0, top] });
@@ -37,4 +37,32 @@ test('menus of every kind end at the same edge whatever their arrow rise, expand
     assert.equal(top - rise + offset + expand, edge);
     assert.ok(p.classes.has(m.DOCK_MENU_CLASS));
   }
+});
+
+// An actor as boxOffsetTo() reads it: its allocation in its parent, its scale and pivot, and a translation it ignores.
+const actor = (parent, y1, y2, { scale = 1, pivot = 0, ty = 0 } = {}) => ({
+  get_parent: () => parent,
+  get_allocation_box: () => ({ y1, y2 }),
+  get_scale: () => [scale, scale],
+  pivot_point: { y: pivot },
+  translation_y: ty,
+});
+
+test('a menu box is moved to end at the edge from where it is laid out, whatever moved its box pointer', () => {
+  const m = load(dock(-1, 1000));
+  const stage = actor(null, 0, 1080);
+  // The box pointer is laid out 470 px down and slid 30 px by an open animation; the box sits 10 px into it.
+  const pointer = actor(stage, 470, 1020, { ty: 30 });
+  const box = actor(pointer, 10, 535, { ty: -9 });
+  assert.equal(m.boxOffsetTo(box, 1000), 1000 - (470 + 535));
+});
+
+test('a scaled box pointer scales the move of the box in it', () => {
+  const m = load(dock(-1, 1000));
+  const stage = actor(null, 0, 1080);
+  // Scaled to half from its top: the box's bottom, 500 px into it, is 250 px below its top.
+  const pointer = actor(stage, 400, 1000, { scale: 0.5, pivot: 0 });
+  const box = actor(pointer, 0, 500);
+  const offset = m.boxOffsetTo(box, 700);
+  assert.equal(400 + (500 + offset) * 0.5, 700);
 });
