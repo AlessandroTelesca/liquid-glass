@@ -22,6 +22,7 @@ import {
 import { MENU_NO_ANIMATION } from './shellVersion.js';
 import { Logger } from './logger.js';
 import { BarGrowth, menuGrowthHost } from './barGrowth.js';
+import { DOCK_MENU_CLASS, floatingEdge, menuOffsetTo } from './dockPopups.js';
 
 // Room around the glass rect for the shader's edge effects.
 const SHADER_PADDING = 20;
@@ -367,9 +368,17 @@ export class QuickSettingsManager {
     return resolveMonitorGeometry([this.menu?.sourceActor, this.targetActor]);
   }
 
+  // Off a dock at the bottom the menu floats clear of it, by the gap the dock's other popups keep, in place of the offset
+  // that hangs it into the top bar.
   _applyMenuOffsets() {
     if (!this.targetActor) return;
-    this.targetActor.translation_y = this._menuYoffset;
+    const source = this.menu?.sourceActor;
+    const floating = source && !this._barGrowth.growsOutOfBar ? floatingEdge(source) : null;
+    // The menu's actor wraps its box pointer, which has the theme's margin and arrow.
+    const pointer = this.menu._boxPointer;
+    if (floating === null) pointer.remove_style_class_name(DOCK_MENU_CLASS);
+    this.targetActor.translation_y = floating === null ? this._menuYoffset
+      : menuOffsetTo(pointer, source!, floating - this._glassExpand);
     this.targetActor.translation_x = this._menuXoffset;
   }
 
@@ -2052,6 +2061,7 @@ export class QuickSettingsManager {
 
   private _restoreMenuActors(): void {
     this.targetActor.remove_style_class_name('liquid-glass-transparent');
+    this.menu._boxPointer.remove_style_class_name(DOCK_MENU_CLASS);
     if (this.animActor) {
       this.animActor.remove_style_class_name('liquid-glass-transparent');
       this.animActor.translation_x = 0;

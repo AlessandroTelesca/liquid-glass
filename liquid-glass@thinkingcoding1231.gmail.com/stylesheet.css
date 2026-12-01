@@ -49,7 +49,7 @@
     padding-right: 4px !important;
 }
 
-/* The theme keeps top bar menus off the bottom of the screen, which would lift those growing up out of the dock off it. */
+/* The theme keeps top bar menus off the bottom of the screen, which would lift those opening from the dock off it. */
 .popup-menu-boxpointer.liquid-glass-dock-menu {
     margin-bottom: 0;
 }

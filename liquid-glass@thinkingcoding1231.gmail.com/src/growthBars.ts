@@ -9,6 +9,8 @@ import type { GlassGrowth, GrowthCurve } from './rendering/glassRenderer.js';
 export interface GrowthBar {
   /** 1 while what grows out of it grows down, -1 while it grows up. */
   readonly growDirection: 1 | -1;
+  /** Whether `source` is a button on this glass, which what opens from it rests on or grows out of. */
+  carries(source: Clutter.Actor): boolean;
   /** Whether what opens from `source`, a button on this glass, grows out of it by the setting `key`. */
   growsFrom(source: Clutter.Actor, key: string): boolean;
   /** The stage y of the glass's side that things grow out of. */
@@ -35,6 +37,14 @@ export function growthBarFrom(source: Clutter.Actor | null, key: string): Growth
   if (!source) return null;
   for (const bar of liveGrowthBars)
     if (bar.growsFrom(source, key)) return bar;
+  return null;
+}
+
+/** The glass whose button `source` is, whether or not what opens from it grows out of the glass, or null. */
+export function growthBarCarrying(source: Clutter.Actor | null): GrowthBar | null {
+  if (!source) return null;
+  for (const bar of liveGrowthBars)
+    if (bar.carries(source)) return bar;
   return null;
 }
 

@@ -587,10 +587,14 @@ export class DashManager {
         return this._side === 'top' ? 1 : -1;
     }
 
-    growsFrom(source, key) {
-        return key === MENUS_GROW_KEY && this._isEffectActive && this._growsMenus() && this._glassRect !== null &&
+    carries(source) {
+        return this._isEffectActive && (this._side === 'top' || this._side === 'bottom') && this._glassRect !== null &&
             !!this.glass?.visible && this.glass.opacity > 0 && isActorValid(source) && source.mapped &&
             isActorValid(this.targetActor) && this.targetActor.contains(source);
+    }
+
+    growsFrom(source, key) {
+        return key === MENUS_GROW_KEY && this._menusGrow && this.carries(source);
     }
 
     /** The stage y of the glass's side facing the screen: its top for a dock at the bottom, its bottom for one at the top. */

@@ -11,6 +11,7 @@ import { StageContrastSampler, AdaptiveContrastConfig, sanitizeColorPreference }
 import { UnpickableWidget, ensureGlassAllocated, resolveMonitorGeometry, getAllocatedSize, isActorValid, placeScreenGlass, resolveGlassOrigin, applyGlassScale, dashOf, GLASS_SHADOW_MAX_RADIUS } from './actors.js';
 import { MENU_NO_ANIMATION, accentColors } from './shellVersion.js';
 import { BarGrowth, menuGrowthHost } from './barGrowth.js';
+import { DOCK_MENU_CLASS, floatingEdge, menuOffsetTo } from './dockPopups.js';
 // Room around the glass rect for the shader's edge effects.
 const SHADER_PADDING = 20;
 const SAMPLE_PER_ELEMENT = false;
@@ -33,8 +34,6 @@ const MENU_MEASURE_FRAMES = 30;
 // The calendar menu's cards (stylesheet.css).
 const CARD_CLASSES = ['events-button', 'world-clocks-button', 'message'];
 const MENU_MEASURE_STABLE_FRAMES = 3;
-// On a menu growing up out of a dock at the bottom (stylesheet.css).
-const DOCK_MENU_CLASS = 'liquid-glass-dock-menu';
 // Quick Settings' open height, measured once for every menu that matches it,
 // and the callbacks waiting for a measurement in progress.
 let _quickSettingsHeight = 0;
@@ -218,22 +217,23 @@ export class UIManager {
         });
     }
 
-    // A menu hangs _menuYoffset into the top bar it opens from. Out of a dock at the bottom it grows up instead, and
-    // its bottom rests on the dock's glass: the box pointer's bottom is at its source's top, its body above the arrow.
-    // Floating off a dock it stays where the shell opens it, clear of the dock.
+    // A menu hangs _menuYoffset into the top bar it opens from. Out of a dock at the bottom it rests on the dock's glass
+    // while it grows out of it, and floats clear of it, by the same gap as every popup of the dock, while it does not.
     _placeForDock() {
-        const edge = this._barGrowth.edge();
+        const grown = this._barGrowth.edge();
         const source = this.menu?.sourceActor;
-        if (edge && edge.direction < 0 && source) {
-            this.targetActor.add_style_class_name(DOCK_MENU_CLASS);
-            const rise = this.targetActor.get_theme_node().get_length('-arrow-rise');
-            this._dockYoffset = edge.y - (source.get_transformed_position()[1] - rise);
-        }
-        else {
+        const floating = source ? floatingEdge(source) : null;
+        let offset = null;
+        if (source && grown && grown.direction < 0)
+            offset = menuOffsetTo(this.targetActor, source, grown.y);
+        else if (source && floating !== null)
+            offset = menuOffsetTo(this.targetActor, source, floating - this._glassExpand);
+        if (offset === null) {
             this.targetActor.remove_style_class_name(DOCK_MENU_CLASS);
-            this._dockYoffset = source && dashOf(source) ? 0 : null;
+            offset = source && dashOf(source) ? 0 : null;
         }
-        this.animActor.translation_y = this._dockYoffset ?? this._menuYoffset;
+        this._dockYoffset = offset;
+        this.animActor.translation_y = offset ?? this._menuYoffset;
     }
 
     setup() {

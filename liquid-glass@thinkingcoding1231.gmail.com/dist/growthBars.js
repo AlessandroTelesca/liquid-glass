@@ -18,6 +18,16 @@ export function growthBarFrom(source, key) {
     return null;
 }
 
+/** The glass whose button `source` is, whether or not what opens from it grows out of the glass, or null. */
+export function growthBarCarrying(source) {
+    if (!source)
+        return null;
+    for (const bar of liveGrowthBars)
+        if (bar.carries(source))
+            return bar;
+    return null;
+}
+
 /** The corners of a body of height `h` (glass.frag's cornerShape()). */
 export function bodyCorner(radius, smoothing, h) {
     const r = Math.max(Math.min(radius, h / 2), 0);

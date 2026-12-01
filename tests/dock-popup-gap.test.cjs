@@ -1,0 +1,40 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Every popup floating above a dock at the bottom ends the same gap off the dock's glass. The built module runs with
+// the dock stubbed; no GNOME session is needed.
+function load(bar) {
+  const code = fs.readFileSync(path.join(__dirname, '../liquid-glass@thinkingcoding1231.gmail.com/dist/dockPopups.js'), 'utf8')
+    .replace(/^import[\s\S]*?;\n/gm, '').replace(/^export /gm, '');
+  return new Function('growthBarCarrying', `${code}\nreturn { DOCK_POPUP_GAP, DOCK_MENU_CLASS, floatingEdge, menuOffsetTo };`)(() => bar);
+}
+const dock = (growDirection, edge) => ({ growDirection, glassEdge: () => edge });
+const source = top => ({ get_transformed_position: () => [0, top] });
+const popup = rise => {
+  const classes = new Set();
+  return { classes, add_style_class_name: c => classes.add(c), get_theme_node: () => ({ get_length: () => rise }) };
+};
+
+test('a popup above a dock at the bottom ends the gap off its glass', () => {
+  const m = load(dock(-1, 1000));
+  assert.equal(m.floatingEdge({}), 1000 - m.DOCK_POPUP_GAP);
+});
+
+test('a popup that does not open from a dock at the bottom has no edge to rest at', () => {
+  assert.equal(load(null).floatingEdge({}), null);
+  assert.equal(load(dock(1, 100)).floatingEdge({}), null);
+});
+
+test('menus of every kind end at the same edge whatever their arrow rise, expand and source', () => {
+  const m = load(dock(-1, 1000));
+  const edge = m.floatingEdge({});
+  // The box pointer's bottom is at its source's top and the body sits above the arrow; the glass reaches past the box.
+  for (const [rise, expand, top] of [[6, 3, 940], [8, 12, 950], [0, 0, 960]]) {
+    const p = popup(rise);
+    const offset = m.menuOffsetTo(p, source(top), edge - expand);
+    assert.equal(top - rise + offset + expand, edge);
+    assert.ok(p.classes.has(m.DOCK_MENU_CLASS));
+  }
+});

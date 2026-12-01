@@ -666,9 +666,13 @@ export class TopBarManager {
     }
 
     /** Whether what opens from `source`, a button on this bar, grows out of it by the setting `key`. */
+    carries(source) {
+        return !!this._glass?.visible && this._bodies.length > 0 && isActorValid(source) && source.mapped &&
+            this._panel.contains(source);
+    }
+
     growsFrom(source, key) {
-        return !!this._glass?.visible && this._bodies.length > 0 && edgeGrowth(this._settings, key) &&
-            isActorValid(source) && source.mapped && this._panel.contains(source);
+        return edgeGrowth(this._settings, key) && this.carries(source);
     }
 
     /** The bottom of the bar's glass, a stage y. */

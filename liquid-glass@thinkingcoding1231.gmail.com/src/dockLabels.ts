@@ -7,6 +7,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { isActorValid, ensureGlassAllocated, placeScreenGlass, dashOf, GLASS_SHADOW_MAX_RADIUS } from './actors.js';
 import { startSyncLoop, stopStageLoop, hexToColorArray } from './animation.js';
 import { BarGrowth } from './barGrowth.js';
+import { floatingEdge } from './dockPopups.js';
 import { BackdropGlass } from './rendering/backdropGlass.js';
 import type { Logger } from './logger.js';
 
@@ -69,8 +70,11 @@ class LabelGlass {
     Main.layoutManager.uiGroup.add_child(glass);
   }
 
-  /** Puts the glass behind the label where it is now. */
-  follow(): void {
+  /**
+   * Puts the glass behind the label where it is now. The label is first moved to end at the stage y `bottom`, the gap
+   * from the dock that the dock's other popups keep, where Dash to Dock has left more between them.
+   */
+  follow(bottom: number | null): void {
     const glass = this._glass;
     const label = this._label;
     const uiGroup = Main.layoutManager.uiGroup;
@@ -84,6 +88,12 @@ class LabelGlass {
     const placed = Math.abs(box.x1 - label.x) <= LAYOUT_TOLERANCE && Math.abs(box.y1 - label.y) <= LAYOUT_TOLERANCE;
     const monitor = Main.layoutManager.findMonitorForActor(label);
     if (!monitor || !placed || ![x, y].every(Number.isFinite) || !(w > 1) || !(h > 1)) {
+      if (glass.visible) glass.hide();
+      return;
+    }
+    const top = bottom === null ? y : Math.round(bottom - h);
+    if (Math.abs(top - y) > 0.5) {
+      label.y += top - y;
       if (glass.visible) glass.hide();
       return;
     }
@@ -202,7 +212,7 @@ class LabelGrowth {
     const own = up && this._settings.get_boolean('enable-extra-menu-glass');
     this._setGlass(own);
     this._setDrawn(own);
-    this._glass?.follow();
+    this._glass?.follow(floatingEdge(this._source()));
   }
 
   private _setGlass(on: boolean): void {

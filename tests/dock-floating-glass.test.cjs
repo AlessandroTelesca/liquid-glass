@@ -42,7 +42,7 @@ class Widget {
 }
 class Label extends Widget {}
 
-function labelFixture(growing) {
+function labelFixture(growing, floatingEdge = () => null) {
   const settings = new Settings();
   const glasses = [];
   class Glass {
@@ -67,7 +67,7 @@ function labelFixture(growing) {
     hideLabel() { this.label.visible = this.label.mapped = false; }
   }
   const item = dash.add(new Item());
-  item.label.get_transformed_position = () => [100, 900];
+  item.label.get_transformed_position = () => [item.label.alloc.x1, item.label.alloc.y1];
   // Where the label was put, and the box it is laid out in: Dash to Dock moves it before the next layout pass.
   item.label.x = 100; item.label.y = 900;
   item.label.alloc = { x1: 100, y1: 900, w: 80, h: 24 };
@@ -85,7 +85,7 @@ function labelFixture(growing) {
     global: { stage: { connect: (_n, fn) => { stage = fn; return 1; }, disconnect() {},
       get_event_actor: () => item } },
     isActorValid: actor => !!actor, ensureGlassAllocated() {}, placeScreenGlass() {},
-    dashOf: actor => (actor === item ? dash : null), GLASS_SHADOW_MAX_RADIUS: 180,
+    dashOf: actor => (actor === item ? dash : null), GLASS_SHADOW_MAX_RADIUS: 180, floatingEdge,
     startSyncLoop: (_s, _f, loop) => { steps.push(loop); }, stopStageLoop() {}, hexToColorArray: () => [1, 1, 1],
     BarGrowth: class {
       holding = false;
@@ -243,4 +243,19 @@ test('a name label has no glass until it is laid out where it was put', () => {
   f.frame();
   assert.equal(f.glasses[0].visible, true);
   assert.deepEqual(f.glasses[0].geometry?.slice(2), [80 + 40, 24 + 40]);
+});
+
+test('a floating name label is moved to rest the dock popups\' gap off the dock once it is laid out', () => {
+  const f = labelFixture({ value: false }, () => 1010);
+  const label = f.item.label;
+  f.item.showLabel();
+  // Dash to Dock left it 12 px higher than that, 24 px tall.
+  assert.equal(f.glasses[0].visible, false);
+  f.frame();
+  assert.equal(label.y, 900 + 1010 - (900 + 24));
+  assert.equal(f.glasses[0].visible, false);
+  label.alloc = { x1: 100, y1: label.y, w: 80, h: 24 };
+  f.frame();
+  assert.equal(f.glasses[0].visible, true);
+  assert.equal(label.y, 986);
 });
