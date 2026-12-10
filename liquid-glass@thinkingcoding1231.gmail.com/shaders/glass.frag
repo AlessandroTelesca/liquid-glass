@@ -1063,15 +1063,10 @@ void main() {
         vec2 dock_center = vec2(dock_x + dock_w * 0.5, dock_y + dock_h * 0.5);
         local_pos = pixel_coord - dock_center;
 
-        if (isDock > 0.5) {
-            // The dock also keeps the feathered edge inside its background.
-            vec2 actual_size = vec2(dock_w, dock_h) - vec2(padding * 2.0) - vec2(edgeFeather * 2.0);
-            box_size = max(actual_size * 0.5, vec2(1.0));
-        } else {
-            vec2 actual_size = vec2(dock_w, dock_h) - vec2(padding * 2.0);
-            box_size = max(actual_size * 0.5, vec2(1.0));
-        }
-
+        // The glass reaches its rect: a dock inset by the feather left its top row mostly wallpaper, a line over the
+        // window above.
+        vec2 actual_size = vec2(dock_w, dock_h) - vec2(padding * 2.0);
+        box_size = max(actual_size * 0.5, vec2(1.0));
         activeTint = vec3(tint_r, tint_g, tint_b);
     }
 
@@ -1464,12 +1459,15 @@ void main() {
 
     // The inner shadow falls where the rim light does not, as on macOS. With
     // the surface light off it runs all the way round.
+    // A dock sits on its own edge of the screen, where the rim light and the inner shadow read as a 1px line along
+    // its top and bottom.
+    float edgeLines = 1.0 - step(0.5, isDock);
     float aoLight = mix(1.0, 1.0 - lightMask, surface_light_enabled);
-    baseColor *= (1.0 - aoMask * ao_intensity * aoLight);
+    baseColor *= (1.0 - aoMask * ao_intensity * aoLight * edgeLines);
 
     float rimShape = mix(pow(edgeBand, 0.85), rimFresnel, 0.55) * edgeBand;
     float finalRimLight = rimShape * lightMask * rim_intensity * rim_light_color_intensity;
-    finalRimLight *= response;
+    finalRimLight *= response * edgeLines;
 
     float specularDot = max(dot(reflectDir, viewDir), 0.0);
     float specularLight = pow(specularDot, max(shininess, 1.0));
@@ -1477,7 +1475,7 @@ void main() {
     float specMask = mix(0.25, 1.0, insideMask) * clamp(edgeBand + insideMask * 0.65, 0.0, 1.0);
     specularLight *= specMask;
 
-    float idleRim = edgeBand * 0.008;
+    float idleRim = edgeBand * 0.008 * edgeLines;
 
     float sheenFacing = max(dot(lightNormal, lightDir), 0.0);
     float surfaceSheen = pow(sheenFacing, 1.65);
